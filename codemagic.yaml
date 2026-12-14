@@ -12,22 +12,15 @@ workflows:
         script: xcodegen generate
       - name: Archive (unsigned)
         script: |
-          set -uo pipefail
-          LOG="$CM_BUILD_DIR/xcodebuild.log"
-          if ! xcodebuild archive \
+          set -euo pipefail
+          xcodebuild archive \
             -project "$CM_BUILD_DIR/UniversalTVRemote.xcodeproj" \
             -scheme UniversalTVRemote \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$CM_BUILD_DIR/build/UniversalTVRemote.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO 2>&1 | tee "$LOG"; then
-            echo "=== COMPILATION ERRORS ==="
-            grep -E "error:" "$LOG" | sort -u
-            echo "=== LOG TAIL ==="
-            tail -60 "$LOG"
-            exit 1
-          fi
+            CODE_SIGNING_REQUIRED=NO | tail -40
           echo "--- Archive contents ---"
           ls "$CM_BUILD_DIR/build/UniversalTVRemote.xcarchive/Products/Applications"
 
@@ -44,9 +37,10 @@ workflows:
           rm -rf Payload UniversalTVRemote.ipa
           mkdir -p Payload
           cp -R "$APP" Payload/
-          (cd Payload && zip -qry ../UniversalTVRemote.ipa .)
+          zip -qry UniversalTVRemote.ipa Payload
           echo "--- IPA contents ---"
           unzip -l UniversalTVRemote.ipa | head -25
+          unzip -l UniversalTVRemote.ipa | grep -q "Payload/UniversalTVRemote.app/" || { echo "ERROR: Payload missing in IPA"; exit 1; }
           ls -lh UniversalTVRemote.ipa
     artifacts:
       - UniversalTVRemote.ipa
