@@ -29,10 +29,23 @@ enum SelfSignedCertificate {
     }
 
     static func identity(certificate: SecCertificate) -> SecIdentity? {
-        var identity: SecIdentity?
-        let status = SecIdentityCreateWithCertificate(nil, certificate, &identity)
-        guard status == errSecSuccess else { return nil }
-        return identity
+        let addCertificate: [String: Any] = [
+            kSecClass as String: kSecClassCertificate,
+            kSecValueRef as String: certificate
+        ]
+        SecItemDelete(addCertificate as CFDictionary)
+        guard SecItemAdd(addCertificate as CFDictionary, nil) == errSecSuccess else { return nil }
+
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassIdentity,
+            kSecMatchIssuers as String: [SecCertificateCopyData(certificate)] as CFArray,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+            kSecReturnRef as String: true
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let identity = result else { return nil }
+        return (identity as! SecIdentity)
     }
 
     static func certificateData(privateKey: SecKey, commonName: String) throws -> Data {
@@ -93,7 +106,7 @@ enum SerialNumber {
         let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         if status != errSecSuccess {
             for index in bytes.indices {
-                bytes[index] = UInt8(truncatingIfNeeded: index &+ UInt8.random(in: 0...255))
+                bytes[index] = UInt8(truncatingIfNeeded: index) &+ UInt8.random(in: 0...255)
             }
         }
         bytes[0] &= 0x7F
