@@ -80,8 +80,8 @@ enum KeychainStore {
         ]
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess else { return nil }
-        return result as? SecKey
+        guard status == errSecSuccess, let ref = result else { return nil }
+        return (ref as! SecKey)
     }
 
     static func deletePrivateKey(tag: String) {
