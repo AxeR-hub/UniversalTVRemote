@@ -13,9 +13,7 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     private let stateLock = NSLock()
     private var stateContinuation: AsyncStream<ConnectionState>.Continuation?
     private(set) var state: ConnectionState = .idle
-    lazy var stateStream: AsyncStream<ConnectionState> = AsyncStream { continuation in
-        self.stateContinuation = continuation
-    }
+    let stateStream: AsyncStream<ConnectionState>
 
     var capabilities: Set<DriverCapability> {
         [.dpad, .pointer, .textInput, .volume, .absoluteVolume, .power, .channels, .playback, .apps, .search]
@@ -24,6 +22,9 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     init(device: TVDevice, credentials: DriverCredentials) {
         self.device = device
         self.storedCredentials = credentials
+        var continuation: AsyncStream<ConnectionState>.Continuation?
+        stateStream = AsyncStream { continuation = $0 }
+        self.stateContinuation = continuation
     }
 
     private func emit(_ newState: ConnectionState) {

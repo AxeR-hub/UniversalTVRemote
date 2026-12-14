@@ -19,8 +19,6 @@ final class SSDPScanner: @unchecked Sendable {
         let connection = NWConnection(host: NWEndpoint.Host(multicastAddress),
                                       port: NWEndpoint.Port(rawValue: multicastPort)!,
                                       using: .udp)
-        var hits: [SSDPHit] = []
-        let hitsLock = NSLock()
         var receivedContinuation: AsyncStream<SSDPHit>.Continuation?
 
         let stream = AsyncStream<SSDPHit> { continuation in
@@ -41,16 +39,8 @@ final class SSDPScanner: @unchecked Sendable {
                 guard let text = String(data: data, encoding: .utf8),
                       text.contains("HTTP/1.1 200") else { continue }
                 if let hit = Self.parseResponse(text) {
-                    hitsLock.lock()
-                    let duplicate = hits.contains { $0.location == hit.location }
-                    if !duplicate {
-                        hits.append(hit)
-                    }
-                    hitsLock.unlock()
-                    if !duplicate {
-                        receivedContinuation?.yield(hit)
-                        tvLog("SSDP hit \(hit.serviceType) \(hit.location)", subsystem: "discovery")
-                    }
+                    receivedContinuation?.yield(hit)
+                    tvLog("SSDP hit \(hit.serviceType) \(hit.location)", subsystem: "discovery")
                 }
             }
         }

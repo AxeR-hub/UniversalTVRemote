@@ -9,9 +9,7 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
     private var renderingControlURL: URL?
     private(set) var state: ConnectionState = .idle
     private var stateContinuation: AsyncStream<ConnectionState>.Continuation?
-    lazy var stateStream: AsyncStream<ConnectionState> = AsyncStream { continuation in
-        self.stateContinuation = continuation
-    }
+    let stateStream: AsyncStream<ConnectionState>
 
     var capabilities: Set<DriverCapability> {
         var caps: Set<DriverCapability> = [.playback, .volume, .absoluteVolume]
@@ -24,6 +22,9 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
     init(device: TVDevice, credentials: DriverCredentials) {
         self.device = device
         self.credentials = credentials
+        var continuation: AsyncStream<ConnectionState>.Continuation?
+        stateStream = AsyncStream { continuation = $0 }
+        self.stateContinuation = continuation
     }
 
     private func emit(_ newState: ConnectionState) {
