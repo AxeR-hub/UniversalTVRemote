@@ -47,3 +47,13 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         ITSAppUsesNonExemptEncryption: false
+
+schemes:
+  UniversalTVRemote:
+    build:
+      targets:
+        UniversalTVRemote: all
+    run:
+      config: Debug
+    archive:
+      config: Release
