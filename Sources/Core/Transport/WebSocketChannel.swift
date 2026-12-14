@@ -1,0 +1,112 @@
+import Foundation
+
+final class WebSocketChannel: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
+    enum Event {
+        case connected
+        case text(String)
+        case binary(Data)
+        case closed
+        case error(String)
+    }
+
+    lazy var events: AsyncStream<Event> = AsyncStream { self.continuation = $0 }
+    private var continuation: AsyncStream<Event>.Continuation?
+    private var session: URLSession?
+    private var task: URLSessionWebSocketTask?
+    private let acceptSelfSigned: Bool
+
+    private init(acceptSelfSigned: Bool) {
+        self.acceptSelfSigned = acceptSelfSigned
+        super.init()
+    }
+
+    static func connect(url: URL, acceptSelfSigned: Bool) async throws -> WebSocketChannel {
+        let channel = WebSocketChannel(acceptSelfSigned: acceptSelfSigned)
+        try await channel.open(url: url)
+        return channel
+    }
+
+    private func open(url: URL) async throws {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForRequest = 10
+        configuration.waitsForConnectivity = false
+        let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+        self.session = session
+        let task = session.webSocketTask(with: url)
+        self.task = task
+        task.resume()
+        try await withTimeout(seconds: 10, message: "WebSocket connect timeout") {
+            for await event in self.events {
+                if case .connected = event { return }
+                if case .error(let message) = event {
+                    throw DriverError.connectionFailed(message)
+                }
+            }
+            throw DriverError.connectionFailed("WebSocket closed before opening")
+        }
+        receiveLoop()
+    }
+
+    func send(text: String) async throws {
+        guard let task else { throw DriverError.connectionFailed("WebSocket закрыт") }
+        try await task.send(.string(text))
+    }
+
+    func send(binary data: Data) async throws {
+        guard let task else { throw DriverError.connectionFailed("WebSocket закрыт") }
+        try await task.send(.data(data))
+    }
+
+    func close() {
+        task?.cancel(with: .normalClosure, reason: nil)
+        task = nil
+        session?.invalidateAndCancel()
+        session = nil
+    }
+
+    private func receiveLoop() {
+        task?.receive { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let message):
+                switch message {
+                case .string(let text):
+                    self.continuation?.yield(.text(text))
+                case .data(let data):
+                    self.continuation?.yield(.binary(data))
+                @unknown default:
+                    break
+                }
+                self.receiveLoop()
+            case .failure(let error):
+                self.continuation?.yield(.error(error.localizedDescription))
+                self.continuation?.yield(.closed)
+                self.continuation?.finish()
+            }
+        }
+    }
+
+    func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
+                    didOpenWithProtocol protocol: String?) {
+        continuation?.yield(.connected)
+    }
+
+    func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
+                    didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
+        continuation?.yield(.closed)
+        continuation?.finish()
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLSessionAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        if acceptSelfSigned,
+           challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+           let trust = challenge.protectionSpace.serverTrust {
+            completionHandler(.useCredential, URLCredential(trust: trust))
+        } else {
+            completionHandler(.performDefaultHandling, nil)
+        }
+    }
+}
+
+

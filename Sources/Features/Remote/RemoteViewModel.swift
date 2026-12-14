@@ -1,0 +1,245 @@
+import Foundation
+import SwiftUI
+
+@MainActor
+final class RemoteViewModel: ObservableObject {
+    enum Phase: Equatable {
+        case idle
+        case connecting
+        case connected
+        case awaitingPin
+        case pairingPrompt
+        case failed(String)
+    }
+
+    @Published var phase: Phase = .idle
+    @Published var inputMode: TouchpadMode = .touchpad
+    @Published var volumePercent: Int?
+    @Published var lastAction: String = ""
+
+    let device: TVDevice
+    private(set) var driver: TVDeviceDriver?
+    private var pinContinuation: CheckedContinuation<String, Error>?
+    private var stateTask: Task<Void, Never>?
+    private let store = DeviceStore.shared
+
+    var showsPointer: Bool {
+        driver?.capabilities.contains(.pointer) ?? false
+    }
+
+    var hasTextInput: Bool {
+        driver?.capabilities.contains(.textInput) ?? false
+    }
+
+    var hasAbsoluteVolume: Bool {
+        driver?.capabilities.contains(.absoluteVolume) ?? false
+    }
+
+    var hasApps: Bool {
+        driver?.capabilities.contains(.apps) ?? false
+    }
+
+    var hasChannels: Bool {
+        driver?.capabilities.contains(.channels) ?? false
+    }
+
+    var hasPlayback: Bool {
+        driver?.capabilities.contains(.playback) ?? false
+    }
+
+    init(device: TVDevice) {
+        self.device = device
+    }
+
+    func start() async {
+        guard driver == nil else { return }
+        let credentials = store.credentials(for: device)
+        let driver = DriverRegistry.makeDriver(device: device, credentials: credentials)
+        self.driver = driver
+        driver.credentialsSink = { [weak self] updated in
+            Task { @MainActor in
+                guard let self else { return }
+                self.store.updateCredentials(for: self.device) { target in
+                    target = updated
+                }
+            }
+        }
+        stateTask = Task { [weak self] in
+            guard let self else { return }
+            for await state in driver.stateStream {
+                self.syncPhase(state)
+            }
+        }
+        await connect()
+    }
+
+    func connect() async {
+        guard let driver else { return }
+        phase = .connecting
+        do {
+            try await driver.connect()
+            lastAction = "Подключено"
+        } catch {
+            if case .pairingRequired = driver.state {
+                await startPairingIfPossible()
+            } else {
+                phase = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    func pair() async {
+        await startPairingIfPossible()
+    }
+
+    private func startPairingIfPossible() async {
+        guard let pairingDriver = driver as? PairingDriver else {
+            phase = .failed("Этот драйвер не поддерживает сопряжение")
+            return
+        }
+        phase = device.kind == .androidTV2 || device.kind == .androidTVLegacy ? .awaitingPin : .pairingPrompt
+        do {
+            try await pairingDriver.pair(pinProvider: { [weak self] in
+                guard let self else { return "" }
+                return await self.requestPin()
+            })
+            lastAction = "Сопряжение выполнено"
+            await connect()
+        } catch {
+            phase = .failed(error.localizedDescription)
+        }
+    }
+
+    private func requestPin() async -> String {
+        await withCheckedContinuation { continuation in
+            pinContinuation = continuation
+            phase = .awaitingPin
+        }
+    }
+
+    func submitPin(_ pin: String) {
+        phase = .connecting
+        pinContinuation?.resume(returning: pin)
+        pinContinuation = nil
+    }
+
+    func cancelPin() {
+        phase = .failed("Сопряжение отменено")
+        pinContinuation?.resume(throwing: DriverError.pairingFailed("Отменено пользователем"))
+        pinContinuation = nil
+    }
+
+    private func syncPhase(_ state: ConnectionState) {
+        switch state {
+        case .connected:
+            phase = .connected
+        case .connecting:
+            phase = .connecting
+        case .pairingRequired:
+            phase = .failed("Требуется сопряжение")
+        case .failed(let message):
+            phase = .failed(message)
+        case .disconnected:
+            phase = .idle
+        case .idle:
+            break
+        }
+    }
+
+    func press(_ key: RemoteKey) {
+        guard let driver else { return }
+        lastAction = key.label
+        Task {
+            do {
+                try await driver.press(key)
+            } catch {
+                lastAction = error.localizedDescription
+            }
+        }
+    }
+
+    func release(_ key: RemoteKey) {
+        guard let driver else { return }
+        Task { try? await driver.release(key) }
+    }
+
+    func movePointer(dx: Float, dy: Float) {
+        guard let driver else { return }
+        Task {
+            do {
+                try await driver.movePointer(dx: dx, dy: dy)
+            } catch {
+                lastAction = error.localizedDescription
+            }
+        }
+    }
+
+    func clickPointer() {
+        guard let driver else { return }
+        Task { try? await driver.clickPointer() }
+    }
+
+    func scrollPointer(dx: Float, dy: Float) {
+        guard let driver else { return }
+        Task { try? await driver.scrollPointer(dx: dx, dy: dy) }
+    }
+
+    func setVolume(percent: Int) {
+        volumePercent = percent
+        guard let driver else { return }
+        Task {
+            do {
+                try await driver.setVolume(percent: percent)
+            } catch {
+                lastAction = error.localizedDescription
+            }
+        }
+    }
+
+    func launchApp(_ shortcut: AppShortcut) {
+        guard let driver else { return }
+        lastAction = shortcut.name
+        Task {
+            do {
+                try await driver.launchApp(shortcut)
+            } catch {
+                lastAction = error.localizedDescription
+            }
+        }
+    }
+
+    func submitText(_ text: String, pressEnter: Bool) {
+        guard let driver, !text.isEmpty else { return }
+        Task {
+            do {
+                try await driver.sendText(text)
+                if pressEnter {
+                    try await Task.sleep(nanoseconds: 400_000_000)
+                    try await driver.pressEnter()
+                }
+                lastAction = "Текст отправлен"
+            } catch {
+                lastAction = error.localizedDescription
+            }
+        }
+    }
+
+    func voiceSearch(_ query: String) {
+        guard let driver, !query.isEmpty else { return }
+        Task {
+            do {
+                try await driver.search(query)
+                lastAction = "Поиск: \(query)"
+            } catch {
+                lastAction = error.localizedDescription
+            }
+        }
+    }
+
+    func stop() {
+        stateTask?.cancel()
+        pinContinuation?.resume(throwing: DriverError.pairingFailed("Экран закрыт"))
+        pinContinuation = nil
+        Task { await driver?.disconnect() }
+    }
+}
