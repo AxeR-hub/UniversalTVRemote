@@ -12,15 +12,22 @@ workflows:
         script: xcodegen generate
       - name: Archive (unsigned)
         script: |
-          set -euo pipefail
-          xcodebuild archive \
+          set -uo pipefail
+          LOG="$CM_BUILD_DIR/xcodebuild.log"
+          if ! xcodebuild archive \
             -project "$CM_BUILD_DIR/UniversalTVRemote.xcodeproj" \
             -scheme UniversalTVRemote \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$CM_BUILD_DIR/build/UniversalTVRemote.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO | tail -40
+            CODE_SIGNING_REQUIRED=NO 2>&1 | tee "$LOG"; then
+            echo "=== COMPILATION ERRORS ==="
+            grep -E "error:" "$LOG" | sort -u
+            echo "=== LOG TAIL ==="
+            tail -60 "$LOG"
+            exit 1
+          fi
           echo "--- Archive contents ---"
           ls "$CM_BUILD_DIR/build/UniversalTVRemote.xcarchive/Products/Applications"
 
