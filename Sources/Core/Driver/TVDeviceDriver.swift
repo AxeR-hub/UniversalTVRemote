@@ -107,5 +107,5 @@ extension TVDeviceDriver {
 }
 
 protocol PairingDriver: TVDeviceDriver {
-    func pair(pinProvider: @escaping () async -> String) async throws
+    func pair(pinProvider: @escaping () async throws -> String) async throws
 }

@@ -100,8 +100,8 @@ final class RemoteViewModel: ObservableObject {
         phase = device.kind == .androidTV2 || device.kind == .androidTVLegacy ? .awaitingPin : .pairingPrompt
         do {
             try await pairingDriver.pair(pinProvider: { [weak self] in
-                guard let self else { return "" }
-                return await self.requestPin()
+                guard let self else { throw DriverError.pairingFailed("Экран закрыт") }
+                return try await self.requestPin()
             })
             lastAction = "Сопряжение выполнено"
             await connect()
@@ -110,8 +110,8 @@ final class RemoteViewModel: ObservableObject {
         }
     }
 
-    private func requestPin() async -> String {
-        await withCheckedContinuation { continuation in
+    private func requestPin() async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
             pinContinuation = continuation
             phase = .awaitingPin
         }

@@ -14,8 +14,6 @@ final class SSDPScanner: @unchecked Sendable {
     private let multicastPort: UInt16 = 1900
 
     func scan(timeout: TimeInterval) async -> [SSDPHit] {
-        let group = DispatchGroup()
-        group.enter()
         let connection = NWConnection(host: NWEndpoint.Host(multicastAddress),
                                       port: NWEndpoint.Port(rawValue: multicastPort)!,
                                       using: .udp)
@@ -24,13 +22,7 @@ final class SSDPScanner: @unchecked Sendable {
         let stream = AsyncStream<SSDPHit> { continuation in
             receivedContinuation = continuation
         }
-        connection.stateUpdateHandler = { state in
-            if case .ready = state {
-                group.leave()
-            }
-        }
-        connection.start(queue: DispatchQueue(label: "tvremote.ssdp"))
-        _ = group.wait(timeout: .now() + 5)
+        await Self.waitReady(connection)
 
         let receiveLoop = Task {
             while true {
@@ -64,6 +56,29 @@ final class SSDPScanner: @unchecked Sendable {
         receivedContinuation?.finish()
         connection.cancel()
         return result
+    }
+
+    private static func waitReady(_ connection: NWConnection) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    connection.stateUpdateHandler = { state in
+                        switch state {
+                        case .ready, .failed, .cancelled:
+                            cont.resume()
+                        default:
+                            break
+                        }
+                    }
+                    connection.start(queue: DispatchQueue(label: "tvremote.ssdp"))
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+            _ = await group.next()
+            group.cancelAll()
+        }
     }
 
     private func receiveOne(_ connection: NWConnection) async -> Data? {

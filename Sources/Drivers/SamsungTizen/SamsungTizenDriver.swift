@@ -32,7 +32,7 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
         stateContinuation?.yield(newState)
     }
 
-    func pair(pinProvider: @escaping () async -> String) async throws {
+    func pair(pinProvider: @escaping () async throws -> String) async throws {
         emit(.connecting)
         _ = try await openChannel()
         tvLog("Tizen pairing complete", subsystem: "tizen")

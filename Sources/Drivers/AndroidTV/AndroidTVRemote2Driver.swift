@@ -57,7 +57,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         return (identity, certificateID)
     }
 
-    func pair(pinProvider: @escaping () async -> String) async throws {
+    func pair(pinProvider: @escaping () async throws -> String) async throws {
         let (identity, certificateID) = try currentIdentity()
         emit(.connecting)
         let socket = TLSSocketConnection(host: device.host, port: 6467, identity: identity)
@@ -79,7 +79,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             _ = try await waitForPairingAck(frames, field: AndroidTVPairingField.pairingConfigurationAck)
 
             for attempt in 0..<3 {
-                let pin = await pinProvider()
+                let pin = try await pinProvider()
                 try await socket.send(AndroidTVMessages.pairingSecret(
                     clientName: clientName,
                     serverName: serverName,

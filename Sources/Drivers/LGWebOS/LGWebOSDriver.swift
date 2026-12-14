@@ -46,7 +46,7 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
         return URL(string: "ws://\(device.host):3000")
     }
 
-    func pair(pinProvider: @escaping () async -> String) async throws {
+    func pair(pinProvider: @escaping () async throws -> String) async throws {
         emit(.connecting)
         _ = try await openRegistered()
         tvLog("webOS pairing complete", subsystem: "webos")
