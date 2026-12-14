@@ -124,6 +124,10 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
         """)
     }
 
+    func powerToggle() async throws {
+        throw DriverError.unsupported("питание")
+    }
+
     func launchApp(_ shortcut: AppShortcut) async throws {
         throw DriverError.unsupported("запуск приложений")
     }
