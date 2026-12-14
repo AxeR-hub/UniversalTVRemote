@@ -12,26 +12,28 @@ workflows:
         script: xcodegen generate
       - name: Archive (unsigned)
         script: |
-          set -e
+          set -euo pipefail
           xcodebuild archive \
-            -project UniversalTVRemote.xcodeproj \
+            -project "$CM_BUILD_DIR/UniversalTVRemote.xcodeproj" \
             -scheme UniversalTVRemote \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -archivePath build/UniversalTVRemote.xcarchive \
+            -archivePath "$CM_BUILD_DIR/build/UniversalTVRemote.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO | tail -30
+            CODE_SIGNING_REQUIRED=NO | tail -40
+          echo "--- Archive contents ---"
+          ls "$CM_BUILD_DIR/build/UniversalTVRemote.xcarchive/Products/Applications"
+
       - name: Package IPA
         script: |
-          set -e
-          APP=$(find build -type d -path '*Products/Applications/*.app' | head -1)
-          echo "App bundle: $APP"
-          if [ -z "$APP" ]; then
-            echo "ERROR: .app bundle not found in archive"
-            find build -maxdepth 5 -type d | head -40
+          set -euo pipefail
+          APP="$CM_BUILD_DIR/build/UniversalTVRemote.xcarchive/Products/Applications/UniversalTVRemote.app"
+          if [ ! -d "$APP" ]; then
+            echo "ERROR: app bundle not found at $APP"
+            find "$CM_BUILD_DIR/build" -maxdepth 5 -type d 2>/dev/null | head -40
             exit 1
           fi
-          ls -la "$APP"
+          cd "$CM_BUILD_DIR"
           rm -rf Payload UniversalTVRemote.ipa
           mkdir -p Payload
           cp -R "$APP" Payload/
@@ -39,10 +41,5 @@ workflows:
           echo "--- IPA contents ---"
           unzip -l UniversalTVRemote.ipa | head -25
           ls -lh UniversalTVRemote.ipa
-          if ! find Payload -maxdepth 2 -name '*.app' | grep -q .; then
-            echo "ERROR: Payload does not contain an .app bundle"
-            exit 1
-          fi
-          echo "IPA structure OK"
     artifacts:
       - UniversalTVRemote.ipa
