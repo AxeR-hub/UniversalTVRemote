@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-13
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,7 +23,6 @@ jobs:
 
       - name: Archive (unsigned)
         run: |
-          set -o pipefail
           xcodebuild archive \
             -project UniversalTVRemote.xcodeproj \
             -scheme UniversalTVRemote \
@@ -31,7 +30,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath build/UniversalTVRemote.xcarchive \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO | tail -40
+            CODE_SIGNING_REQUIRED=NO
 
       - name: Package IPA
         run: |
