@@ -97,7 +97,7 @@ final class WebSocketChannel: NSObject, URLSessionWebSocketDelegate, @unchecked 
         continuation?.finish()
     }
 
-    func urlSession(_ session: URLSession, didReceive challenge: URLSessionAuthenticationChallenge,
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         if acceptSelfSigned,
            challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
