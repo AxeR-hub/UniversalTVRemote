@@ -23,11 +23,26 @@ workflows:
             CODE_SIGNING_REQUIRED=NO | tail -30
       - name: Package IPA
         script: |
-          APP=$(find build -type d -name '*.app' | head -1)
+          set -e
+          APP=$(find build -type d -path '*Products/Applications/*.app' | head -1)
           echo "App bundle: $APP"
+          if [ -z "$APP" ]; then
+            echo "ERROR: .app bundle not found in archive"
+            find build -maxdepth 5 -type d | head -40
+            exit 1
+          fi
+          ls -la "$APP"
+          rm -rf Payload UniversalTVRemote.ipa
           mkdir -p Payload
           cp -R "$APP" Payload/
-          zip -qry UniversalTVRemote.ipa Payload
+          (cd Payload && zip -qry ../UniversalTVRemote.ipa .)
+          echo "--- IPA contents ---"
+          unzip -l UniversalTVRemote.ipa | head -25
           ls -lh UniversalTVRemote.ipa
+          if ! find Payload -maxdepth 2 -name '*.app' | grep -q .; then
+            echo "ERROR: Payload does not contain an .app bundle"
+            exit 1
+          fi
+          echo "IPA structure OK"
     artifacts:
       - UniversalTVRemote.ipa
