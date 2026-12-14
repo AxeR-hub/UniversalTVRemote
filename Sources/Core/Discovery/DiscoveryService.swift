@@ -7,6 +7,7 @@ final class DiscoveryService: ObservableObject {
 
     private let mdns = MDNSBrowser()
     private let ssdp = SSDPScanner()
+    private let probe = SubnetProbe()
 
     func scan() async {
         isScanning = true
@@ -15,7 +16,8 @@ final class DiscoveryService: ObservableObject {
 
         async let mdnsHits = mdns.scan(timeout: 6)
         async let ssdpHits = ssdp.scan(timeout: 6)
-        let (mdnsResults, ssdpResults) = await (mdnsHits, ssdpHits)
+        async let probeHits = probe.scan(timeout: 9)
+        let (mdnsResults, ssdpResults, probeResults) = await (mdnsHits, ssdpHits, probeHits)
 
         var descriptions: [String: UPnPDescriptionParser] = [:]
         for hit in ssdpResults {
@@ -39,6 +41,12 @@ final class DiscoveryService: ObservableObject {
                 continue
             }
             if let device = classifyMDNS(hit: hit, ssdpDescriptions: descriptions) {
+                devices.append(device)
+            }
+        }
+
+        for device in probeResults {
+            if !devices.contains(where: { $0.host == device.host }) {
                 devices.append(device)
             }
         }
@@ -108,6 +116,9 @@ final class DiscoveryService: ObservableObject {
         case "_lge-remote-control._tcp":
             return TVDevice(name: hit.name, brand: "LG", host: host, port: 3000,
                             kind: .webOS, source: "mDNS")
+        case "_googlecast._tcp":
+            return TVDevice(name: hit.name, brand: "Google", host: host, port: 6466,
+                            kind: .androidTV2, source: "mDNS")
         default:
             for (location, description) in ssdpDescriptions {
                 guard let url = URL(string: location), url.host == host else { continue }
@@ -121,9 +132,11 @@ final class DiscoveryService: ObservableObject {
     }
 
     private func normalizedHost(_ host: String) -> String {
-        host
-            .replacingOccurrences(of: "%en0", with: "")
-            .replacingOccurrences(of: "%eth0", with: "")
+        var result = host
+        if let percent = result.firstIndex(of: "%") {
+            result = String(result[..<percent])
+        }
+        return result
             .trimmingCharacters(in: CharacterSet(charactersIn: "."))
             .replacingOccurrences(of: "..", with: ".")
     }

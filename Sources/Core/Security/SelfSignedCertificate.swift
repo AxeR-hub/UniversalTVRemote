@@ -44,8 +44,8 @@ enum SelfSignedCertificate {
         ]
         var result: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let identity = result else { return nil }
-        return (identity as! SecIdentity)
+              let identity = result as? SecIdentity else { return nil }
+        return identity
     }
 
     static func certificateData(privateKey: SecKey, commonName: String) throws -> Data {

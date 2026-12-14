@@ -29,7 +29,7 @@ final class SSDPScanner: @unchecked Sendable {
                 let data = await receiveOne(connection)
                 guard let data, !data.isEmpty else { break }
                 guard let text = String(data: data, encoding: .utf8),
-                      text.contains("HTTP/1.1 200") else { continue }
+                      text.contains("200 OK") else { continue }
                 if let hit = Self.parseResponse(text) {
                     receivedContinuation?.yield(hit)
                     tvLog("SSDP hit \(hit.serviceType) \(hit.location)", subsystem: "discovery")

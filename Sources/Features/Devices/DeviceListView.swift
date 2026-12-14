@@ -64,6 +64,11 @@ struct DeviceListView: View {
         .navigationDestination(for: TVDevice.self) { device in
             RemoteView(device: device)
         }
+        .task {
+            if discovery.foundDevices.isEmpty && !discovery.isScanning {
+                await discovery.scan()
+            }
+        }
         .sheet(isPresented: $showManualAdd) {
             ManualAddView { device in
                 store.save(device)
