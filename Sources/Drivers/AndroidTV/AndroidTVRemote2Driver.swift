@@ -80,11 +80,12 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 
             for attempt in 0..<3 {
                 let pin = try await pinProvider()
-                try await socket.send(AndroidTVMessages.pairingSecret(
+                let secret = AndroidTVMessages.pairingSecret(
                     clientName: clientName,
                     serverName: serverName,
                     pin: pin,
-                    reversedOrder: attempt == 1))
+                    reversedOrder: attempt == 1)
+                try await socket.send(AndroidTVMessages.pairingSecret(secret))
                 let secretAck = try await waitForPairingAck(frames, field: AndroidTVPairingField.pairingSecretAck)
                 if secretAck.status == AndroidTVPairingStatus.badPin {
                     if attempt == 2 {
