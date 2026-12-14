@@ -57,7 +57,7 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
         return (identity, certificateID)
     }
 
-    func pair(pinProvider: @escaping () async -> String) async throws {
+    func pair(pinProvider: @escaping () async throws -> String) async throws {
         let (identity, certificateID) = try currentIdentity()
         emit(.connecting)
         let socket = TLSSocketConnection(host: device.host, port: 6466, identity: identity)
@@ -91,7 +91,7 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
                 switch message.type {
                 case .pairingString:
                     let pairingString = String(data: Data(message.payload), encoding: .utf8) ?? ""
-                    let pin = await pinProvider()
+                    let pin = try await pinProvider()
                     let secret = Data(AnymoteCodec.sha256(Data((pin + pairingString).utf8))).base64EncodedString()
                     try await socket.send(AnymoteCodec.encode(type: .pairingResponse,
                         payload: Data(secret.utf8)))
