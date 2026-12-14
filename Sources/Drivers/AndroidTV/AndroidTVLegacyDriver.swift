@@ -189,6 +189,10 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
     func powerToggle() async throws {
         try await press(.power)
     }
+
+    func launchApp(_ shortcut: AppShortcut) async throws {
+        throw DriverError.unsupported("запуск приложений")
+    }
 }
 
 struct AnymoteMessage {
