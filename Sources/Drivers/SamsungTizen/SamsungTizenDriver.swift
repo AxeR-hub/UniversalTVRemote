@@ -11,9 +11,7 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
     private let stateLock = NSLock()
     private var stateContinuation: AsyncStream<ConnectionState>.Continuation?
     private(set) var state: ConnectionState = .idle
-    lazy var stateStream: AsyncStream<ConnectionState> = AsyncStream { continuation in
-        self.stateContinuation = continuation
-    }
+    let stateStream: AsyncStream<ConnectionState>
 
     var capabilities: Set<DriverCapability> {
         [.dpad, .pointer, .volume, .power, .channels, .playback, .apps]
@@ -22,6 +20,9 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
     init(device: TVDevice, credentials: DriverCredentials) {
         self.device = device
         self.storedCredentials = credentials
+        var continuation: AsyncStream<ConnectionState>.Continuation?
+        stateStream = AsyncStream { continuation = $0 }
+        self.stateContinuation = continuation
     }
 
     private func emit(_ newState: ConnectionState) {

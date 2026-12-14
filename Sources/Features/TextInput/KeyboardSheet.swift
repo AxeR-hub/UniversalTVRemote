@@ -52,6 +52,7 @@ struct KeyboardSheet: View {
     var onSubmit: (String, Bool) -> Void
 
     @State private var text = ""
+    @State private var sentCount = 0
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -75,18 +76,20 @@ struct KeyboardSheet: View {
                 .padding(.horizontal)
             }
             HStack(spacing: 12) {
-                Button("Отправить текст") {
-                    onSubmit(text, false)
-                    text = ""
+                if !hasLiveInput {
+                    Button("Отправить текст") {
+                        onSubmit(text, false)
+                        text = ""
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(text.isEmpty)
                 }
-                .buttonStyle(.bordered)
-                .disabled(text.isEmpty)
-                Button("Отправить + Enter") {
-                    onSubmit(text, true)
+                Button(hasLiveInput ? "Enter" : "Отправить + Enter") {
+                    onSubmit(hasLiveInput ? "" : text, true)
                     text = ""
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(text.isEmpty)
+                .disabled(text.isEmpty && !hasLiveInput)
             }
             Button("Закрыть") { dismiss() }
                 .buttonStyle(.borderless)
@@ -94,8 +97,12 @@ struct KeyboardSheet: View {
         }
         .padding(.top, 24)
         .onChange(of: text) { newValue in
-            if hasLiveInput, !newValue.isEmpty {
-                onSubmit(newValue, false)
+            guard hasLiveInput else { return }
+            defer { sentCount = newValue.count }
+            guard newValue.count > sentCount else { return }
+            let addition = String(newValue.suffix(newValue.count - sentCount))
+            if !addition.isEmpty {
+                onSubmit(addition, false)
             }
         }
     }

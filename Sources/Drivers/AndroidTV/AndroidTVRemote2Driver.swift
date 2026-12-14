@@ -14,9 +14,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     private let stateLock = NSLock()
     private var stateContinuation: AsyncStream<ConnectionState>.Continuation?
     private(set) var state: ConnectionState = .idle
-    lazy var stateStream: AsyncStream<ConnectionState> = AsyncStream { continuation in
-        self.stateContinuation = continuation
-    }
+    let stateStream: AsyncStream<ConnectionState>
 
     var capabilities: Set<DriverCapability> {
         [.dpad, .textInput, .voiceText, .power, .channels, .playback, .apps, .search]
@@ -26,6 +24,9 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         self.device = device
         self.storedCredentials = credentials
         self.clientName = "TVRemote-" + String(UUID().uuidString.prefix(6))
+        var continuation: AsyncStream<ConnectionState>.Continuation?
+        stateStream = AsyncStream { continuation = $0 }
+        self.stateContinuation = continuation
     }
 
     private func emit(_ newState: ConnectionState) {
@@ -236,9 +237,19 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 private func waitForPairingAck(_ frames: ProtobufMessageStream,
                                field: Int) async throws -> AndroidTVMessages.PairingMessage {
     try await withCheckedThrowingContinuation { (cont: CheckedContinuation<AndroidTVMessages.PairingMessage, Error>) in
+        let lock = NSLock()
+        var resumed = false
+        func finish(_ result: Result<AndroidTVMessages.PairingMessage, Error>) {
+            lock.lock()
+            let shouldResume = !resumed
+            resumed = true
+            lock.unlock()
+            guard shouldResume else { return }
+            cont.resume(with: result)
+        }
         let timeoutTask = Task {
             try? await Task.sleep(nanoseconds: 15_000_000_000)
-            cont.resume(throwing: DriverError.pairingFailed("Таймаут ожидания ответа ТВ"))
+            finish(.failure(DriverError.pairingFailed("Таймаут ожидания ответа ТВ")))
         }
         let previous = frames.onMessage
         frames.onMessage = { message in
@@ -247,7 +258,7 @@ private func waitForPairingAck(_ frames: ProtobufMessageStream,
             if parsed.payloadField == field {
                 timeoutTask.cancel()
                 frames.onMessage = previous
-                cont.resume(returning: parsed)
+                finish(.success(parsed))
             }
         }
     }
@@ -257,9 +268,19 @@ private func waitForRemoteAck(_ frames: ProtobufMessageStream,
                               field: Int,
                               timeout: Double) async throws {
     try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+        let lock = NSLock()
+        var resumed = false
+        func finish(_ result: Result<Void, Error>) {
+            lock.lock()
+            let shouldResume = !resumed
+            resumed = true
+            lock.unlock()
+            guard shouldResume else { return }
+            cont.resume(with: result)
+        }
         let timeoutTask = Task {
             try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-            cont.resume(throwing: DriverError.connectionFailed("ТВ не подтвердило сеанс пульта"))
+            finish(.failure(DriverError.connectionFailed("ТВ не подтвердило сеанс пульта")))
         }
         let previous = frames.onMessage
         frames.onMessage = { message in
@@ -268,11 +289,11 @@ private func waitForRemoteAck(_ frames: ProtobufMessageStream,
             if parsed.payloadField == field {
                 timeoutTask.cancel()
                 frames.onMessage = previous
-                cont.resume()
+                finish(.success(()))
             } else if parsed.payloadField == AndroidTVRemoteField.remoteError {
                 timeoutTask.cancel()
                 frames.onMessage = previous
-                cont.resume(throwing: DriverError.badResponse("remote error \(parsed.errorCode ?? -1)"))
+                finish(.failure(DriverError.badResponse("remote error \(parsed.errorCode ?? -1)")))
             }
         }
     }

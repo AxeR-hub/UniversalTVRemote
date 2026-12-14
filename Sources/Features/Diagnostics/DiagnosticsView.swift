@@ -1,4 +1,5 @@
 import SwiftUI
+import Network
 
 struct DiagnosticsView: View {
     let device: TVDevice
@@ -97,33 +98,38 @@ struct DiagnosticsView: View {
 
     private func probeTCP(host: String, port: Int) async -> (Bool, Int) {
         let started = Date()
-        do {
-            try await withTimeout(seconds: 3, message: "timeout") {
-                try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-                    let connection = NWConnection(
-                        host: NWEndpoint.Host(host),
-                        port: NWEndpoint.Port(rawValue: UInt16(clamping: port))!,
-                        using: .tcp)
-                    connection.stateUpdateHandler = { state in
-                        switch state {
-                        case .ready:
-                            cont.resume()
-                            connection.cancel()
-                        case .failed(let error):
-                            cont.resume(throwing: error)
-                            connection.cancel()
-                        case .cancelled:
-                            break
-                        default:
-                            break
-                        }
-                    }
-                    connection.start(queue: DispatchQueue(label: "tvremote.probe"))
+        return await withCheckedContinuation { (cont: CheckedContinuation<(Bool, Int), Never>) in
+            let connection = NWConnection(
+                host: NWEndpoint.Host(host),
+                port: NWEndpoint.Port(rawValue: UInt16(clamping: port))!,
+                using: .tcp)
+            let lock = NSLock()
+            var resumed = false
+            func finish(_ success: Bool) {
+                lock.lock()
+                let shouldResume = !resumed
+                resumed = true
+                lock.unlock()
+                guard shouldResume else { return }
+                cont.resume(returning: (success, Int(Date().timeIntervalSince(started) * 1000)))
+                connection.cancel()
+            }
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    finish(true)
+                case .failed:
+                    finish(false)
+                case .cancelled:
+                    finish(false)
+                default:
+                    break
                 }
             }
-            return (true, Int(Date().timeIntervalSince(started) * 1000))
-        } catch {
-            return (false, Int(Date().timeIntervalSince(started) * 1000))
+            connection.start(queue: DispatchQueue(label: "tvremote.probe"))
+            DispatchQueue(label: "tvremote.probe.timeout").asyncAfter(deadline: .now() + 3) {
+                finish(false)
+            }
         }
     }
 }

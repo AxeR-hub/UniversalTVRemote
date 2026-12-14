@@ -24,7 +24,9 @@ final class TLSSocketConnection {
         self.port = UInt16(clamping: port)
         self.identity = identity
         self.acceptSelfSigned = acceptSelfSigned
-        events = AsyncStream { self.continuation = $0 }
+        var continuation: AsyncStream<Event>.Continuation?
+        events = AsyncStream { continuation = $0 }
+        self.continuation = continuation
     }
 
     func start() {

@@ -9,7 +9,7 @@ final class WebSocketChannel: NSObject, URLSessionWebSocketDelegate, @unchecked 
         case error(String)
     }
 
-    lazy var events: AsyncStream<Event> = AsyncStream { self.continuation = $0 }
+    let events: AsyncStream<Event>
     private var continuation: AsyncStream<Event>.Continuation?
     private var session: URLSession?
     private var task: URLSessionWebSocketTask?
@@ -17,6 +17,9 @@ final class WebSocketChannel: NSObject, URLSessionWebSocketDelegate, @unchecked 
 
     private init(acceptSelfSigned: Bool) {
         self.acceptSelfSigned = acceptSelfSigned
+        var continuation: AsyncStream<Event>.Continuation?
+        events = AsyncStream { continuation = $0 }
+        self.continuation = continuation
         super.init()
     }
 

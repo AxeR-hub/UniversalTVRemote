@@ -209,15 +209,17 @@ final class RemoteViewModel: ObservableObject {
     }
 
     func submitText(_ text: String, pressEnter: Bool) {
-        guard let driver, !text.isEmpty else { return }
+        guard let driver, !text.isEmpty || pressEnter else { return }
         Task {
             do {
-                try await driver.sendText(text)
+                if !text.isEmpty {
+                    try await driver.sendText(text)
+                }
                 if pressEnter {
                     try await Task.sleep(nanoseconds: 400_000_000)
                     try await driver.pressEnter()
                 }
-                lastAction = "Текст отправлен"
+                lastAction = text.isEmpty ? "Enter отправлен" : "Текст отправлен"
             } catch {
                 lastAction = error.localizedDescription
             }
