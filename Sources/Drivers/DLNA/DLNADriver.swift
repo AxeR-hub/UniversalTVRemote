@@ -124,6 +124,10 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
         """)
     }
 
+    func launchApp(_ shortcut: AppShortcut) async throws {
+        throw DriverError.unsupported("запуск приложений")
+    }
+
     private func soap(action: String, service: String, url: URL, body: String) async throws {
         let envelope = """
         <?xml version="1.0" encoding="utf-8"?>

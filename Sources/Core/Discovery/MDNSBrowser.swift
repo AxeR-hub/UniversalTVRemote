@@ -67,7 +67,7 @@ final class MDNSBrowser: @unchecked Sendable {
         guard case .service(let name, _, let domain, _) = result.endpoint else { return }
         var txt: [String: String] = [:]
         if case .bonjour(let txtRecord) = result.metadata {
-            txt = txtRecord.dictionary.mapValues { String(decoding: $0, as: UTF8.self) }
+            txt = txtRecord.dictionary
         }
 
         let connection = NWConnection(to: result.endpoint, using: .tcp)
