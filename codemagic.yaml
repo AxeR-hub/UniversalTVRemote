@@ -1,0 +1,33 @@
+workflows:
+  ios-build:
+    name: Build unsigned IPA
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: brew install xcodegen
+      - name: Generate Xcode project
+        script: xcodegen generate
+      - name: Archive (unsigned)
+        script: |
+          set -e
+          xcodebuild archive \
+            -project UniversalTVRemote.xcodeproj \
+            -scheme UniversalTVRemote \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/UniversalTVRemote.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO | tail -30
+      - name: Package IPA
+        script: |
+          APP=$(find build -type d -name '*.app' | head -1)
+          echo "App bundle: $APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry UniversalTVRemote.ipa Payload
+          ls -lh UniversalTVRemote.ipa
+    artifacts:
+      - UniversalTVRemote.ipa
