@@ -18,7 +18,7 @@ final class DiscoveryService: ObservableObject {
         let (mdnsResults, ssdpResults) = await (mdnsHits, ssdpHits)
 
         var descriptions: [String: UPnPDescriptionParser] = [:]
-        for hit in ssdpHits {
+        for hit in ssdpResults {
             descriptions[hit.location] = await fetchDescription(hit.location)
         }
 
