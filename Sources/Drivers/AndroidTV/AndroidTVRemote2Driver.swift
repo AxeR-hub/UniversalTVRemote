@@ -208,7 +208,6 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
                 case .closed:
                     if self.connected {
                         self.connected = false
-                        self.keepAliveTask?.cancel()
                         self.emit(.disconnected)
                     }
                     return
