@@ -111,13 +111,18 @@ struct VoiceSheet: View {
     var onFinal: (String) -> Void
     @StateObject private var recognizer = SpeechRecognizer()
     @State private var prepared = false
+    @State private var languageCode = "ru-RU"
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: 20) {
-            Text("Голосовой поиск")
+            Text("Голосовой ввод на ТВ")
                 .font(.headline)
-            Text(recognizer.transcript.isEmpty ? "…" : recognizer.transcript)
+            HStack(spacing: 10) {
+                languageButton("Русский", code: "ru-RU")
+                languageButton("English", code: "en-US")
+            }
+            Text(recognizer.transcript.isEmpty ? "Говорите в микрофон iPhone" : recognizer.transcript)
                 .font(.title3)
                 .multilineTextAlignment(.center)
                 .frame(minHeight: 60)
@@ -134,9 +139,11 @@ struct VoiceSheet: View {
                     .font(.system(size: 72))
                     .foregroundStyle(recognizer.isListening ? Color.red : Color.blue)
             }
-            if !recognizer.transcript.isEmpty, !recognizer.isListening {
-                Button("Искать на ТВ") {
+            if !recognizer.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               !recognizer.isListening {
+                Button("Отправить текст на ТВ") {
                     onFinal(recognizer.transcript)
+                    recognizer.stop()
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
@@ -146,13 +153,29 @@ struct VoiceSheet: View {
             Spacer()
         }
         .padding(.top, 24)
-        .task {
-            prepared = await recognizer.prepare()
+        .task(id: languageCode) {
+            recognizer.stop()
+            prepared = await recognizer.prepare(localeIdentifier: languageCode)
             if prepared {
                 startListening()
             }
         }
         .onDisappear { recognizer.stop() }
+    }
+
+    private func languageButton(_ title: String, code: String) -> some View {
+        Button {
+            guard languageCode != code else { return }
+            languageCode = code
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(languageCode == code ? Color.blue.opacity(0.8) : Color.white.opacity(0.1))
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private func toggleListening() {
