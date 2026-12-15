@@ -80,10 +80,11 @@ final class AndroidTVMessagesTests: XCTestCase {
         )
     }
 
-    func testImeBatchEditUsesFocusedFieldAndTextCountersInProtocolOrder() {
-        let text = "Привет"
-        let textObject = Protobuf.int32(field: 1, 2)
-            + Protobuf.int32(field: 2, 5)
+    func testImeBatchEditUsesProtocolCountersAndUTF16InsertionOffset() {
+        let text = "A🙂Б"
+        // A + supplementary-plane emoji + Cyrillic letter = 4 UTF-16 code units.
+        let textObject = Protobuf.int32(field: 1, 4)
+            + Protobuf.int32(field: 2, 4)
             + Protobuf.string(field: 3, text)
         let editInfo = Protobuf.int32(field: 1, 1)
             + Protobuf.message(field: 2, textObject)
@@ -96,9 +97,7 @@ final class AndroidTVMessagesTests: XCTestCase {
             AndroidTVMessages.remoteImeBatchEdit(
                 text,
                 imeCounter: 23,
-                fieldCounter: 17,
-                selectionStart: 2,
-                selectionEnd: 5
+                fieldCounter: 17
             ),
             expected
         )
