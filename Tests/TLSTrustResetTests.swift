@@ -4,10 +4,10 @@ import XCTest
 final class TLSTrustResetTests: XCTestCase {
     @MainActor
     func testSamsungTrustResetRemovesOnlyItsTLSFingerprint() throws {
-        let host = "tls-reset-\\(UUID().uuidString.lowercased())"
-        let tizenPin = "tls.pin.\\(host).8002"
-        let webOSPin = "tls.pin.\\(host).3001"
-        let credentials = "credentials.test.\\(host)"
+        let host = "tls-reset-\(UUID().uuidString.lowercased())"
+        let tizenPin = "tls.pin.\(host).8002"
+        let webOSPin = "tls.pin.\(host).3001"
+        let credentials = "credentials.test.\(host)"
         defer {
             KeychainStore.remove(account: tizenPin)
             KeychainStore.remove(account: webOSPin)
