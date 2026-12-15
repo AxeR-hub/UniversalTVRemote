@@ -56,7 +56,7 @@ struct RemoteView: View {
         }
         .sheet(isPresented: $showVoice) {
             VoiceSheet { query in
-                model.voiceSearch(query)
+                model.submitText(query, pressEnter: true)
             }
             .presentationDetents([.medium])
         }
@@ -168,7 +168,7 @@ struct RemoteView: View {
             }
             .buttonStyle(PressStyle())
 
-            TextField("Поиск на ТВ или команда…", text: $searchText)
+            TextField("Текст в активное поле ТВ…", text: $searchText)
                 .focused($searchFocused)
                 .font(.system(.subheadline, design: .rounded))
                 .foregroundStyle(.white)
