@@ -306,7 +306,13 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func openSettings() async throws {
-        try await sendRaw(AndroidTVMessages.remoteAppLinkLaunchRequest(appLink: "com.android.tv.settings"))
+        // Android TV Remote v2 expects a URI in APP_LINK_LAUNCH_REQUEST,
+        // not an Android package name. Sending "com.android.tv.settings"
+        // as an app link can make the TV reject the command and close TLS.
+        // Use the standard Settings key event instead; it keeps the current
+        // Remote session alive and is handled by the TV's own key dispatcher.
+        tvLog("Opening Android TV settings with KEYCODE_SETTINGS", subsystem: "androidtv2")
+        try await openQuickSettings()
     }
 
     func openQuickSettings() async throws {
