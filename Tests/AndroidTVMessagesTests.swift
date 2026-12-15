@@ -58,6 +58,22 @@ final class AndroidTVMessagesTests: XCTestCase {
         XCTAssertEqual(values, [3, 6])
     }
 
+    func testImeBatchEditUsesUTF16OffsetsForEmoji() {
+        let text = "😀"
+        let utf16Length = Int32(text.utf16.count)
+        let textObject = Protobuf.int32(field: 1, utf16Length)
+            + Protobuf.int32(field: 2, utf16Length)
+            + Protobuf.string(field: 3, text)
+        let editInfo = Protobuf.int32(field: 1, 1)
+            + Protobuf.message(field: 2, textObject)
+        let batch = Protobuf.int32(field: 1, 0)
+            + Protobuf.int32(field: 2, 0)
+            + Protobuf.message(field: 3, editInfo)
+        let expected = Data(Protobuf.message(field: AndroidTVRemoteField.remoteImeBatchEdit, batch))
+
+        XCTAssertEqual(AndroidTVMessages.remoteImeBatchEdit(text), expected)
+    }
+
     func testRejectsMalformedNestedPairingAcknowledgement() {
         // Field 11 is length-delimited; its nested payload contains an
         // unterminated varint tag.
