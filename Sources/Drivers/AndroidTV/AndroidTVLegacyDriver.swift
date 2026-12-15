@@ -46,13 +46,10 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
             return (identity, certID)
         }
         let certificateID = UUID().uuidString
-        let (identity, certificateData) = try SelfSignedCertificate.createIdentity(commonName: clientName)
-        var key: SecKey?
-        let status = SecIdentityCopyPrivateKey(identity, &key)
-        guard status == errSecSuccess, let privateKey = key else {
-            throw CertificateError.identityCreationFailed
-        }
-        try KeychainStore.savePrivateKey(privateKey, tag: "key.\(certificateID)")
+        let (identity, certificateData) = try SelfSignedCertificate.createIdentity(
+            commonName: clientName,
+            keyTag: "key.\(certificateID)"
+        )
         try KeychainStore.setData(certificateData, account: "cert.\(certificateID)")
         storedCredentials.certificateID = certificateID
         return (identity, certificateID)
