@@ -52,7 +52,9 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
         }
         let parser = UPnPDescriptionParser()
         parser.parse(Data(data))
-        let base = Self.baseURL(from: url)
+        let base = parser.urlBase
+            .flatMap { URL(string: $0, relativeTo: url)?.absoluteURL.absoluteString }
+            ?? Self.baseURL(from: url)
         avTransportURL = Self.resolve(parser.avTransportControlURL, base: base)
         renderingControlURL = Self.resolve(parser.renderingControlControlURL, base: base)
         guard avTransportURL != nil || renderingControlURL != nil else {
@@ -62,12 +64,7 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
     }
 
     static func baseURL(from url: URL) -> String {
-        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let scheme = components.scheme, let host = components.host else {
-            return ""
-        }
-        let port = components.port.map { ":\($0)" } ?? ""
-        return "\(scheme)://\(host)\(port)"
+        URL(string: ".", relativeTo: url)?.absoluteURL.absoluteString ?? ""
     }
 
     static func resolve(_ path: String?, base: String) -> URL? {
@@ -206,6 +203,7 @@ extension String {
 
 final class UPnPDescriptionParser: NSObject, XMLParserDelegate {
     private(set) var friendlyName = ""
+    private(set) var urlBase: String?
     private(set) var manufacturer = ""
     private(set) var modelName = ""
     private(set) var avTransportControlURL: String?
@@ -241,6 +239,7 @@ final class UPnPDescriptionParser: NSObject, XMLParserDelegate {
         let text = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
         switch elementName {
         case "friendlyName": friendlyName = text
+        case "URLBase": urlBase = text
         case "manufacturer": manufacturer = text
         case "modelName": modelName = text
         case "serviceType": currentServiceType = text
