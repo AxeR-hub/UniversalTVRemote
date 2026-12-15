@@ -21,10 +21,14 @@ struct PinInputView: View {
                     onSubmit(pin)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(pin.count < 3)
+                .disabled(!(4...6).contains(pin.count))
             }
         }
         .padding(.horizontal)
+        .onChange(of: pin) { newValue in
+            let digits = String(newValue.filter(\.isNumber).prefix(6))
+            if digits != newValue { pin = digits }
+        }
     }
 }
 
@@ -137,7 +141,7 @@ struct VoiceSheet: View {
         .task {
             prepared = await recognizer.prepare()
             if prepared {
-                try? recognizer.start()
+                startListening()
             }
         }
         .onDisappear { recognizer.stop() }
@@ -147,7 +151,15 @@ struct VoiceSheet: View {
         if recognizer.isListening {
             recognizer.stop()
         } else {
-            try? recognizer.start()
+            startListening()
+        }
+    }
+
+    private func startListening() {
+        do {
+            try recognizer.start()
+        } catch {
+            recognizer.statusText = error.localizedDescription
         }
     }
 }
