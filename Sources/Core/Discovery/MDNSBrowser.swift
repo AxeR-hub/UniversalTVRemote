@@ -70,7 +70,7 @@ final class MDNSBrowser: @unchecked Sendable {
 
     private func resolve(result: NWBrowser.Result, type: String,
                          continuation: AsyncStream<MDNSHit>.Continuation) {
-        guard case .service(let name, _, let domain, _) = result.endpoint else { return }
+        guard case .service(let name, _, _, _) = result.endpoint else { return }
         var txt: [String: String] = [:]
         if case .bonjour(let txtRecord) = result.metadata {
             txt = txtRecord.dictionary
