@@ -324,8 +324,7 @@ enum AndroidTVLegacyMessages {
         let code = pin.uppercased()
         guard code.count == 4,
               code.allSatisfy({ $0.isASCII && (("0"..."9").contains($0) || ("A"..."F").contains($0)) }),
-              let checksum = UInt8(String(code.prefix(2)), radix: 16),
-              let nonce = UInt8(String(code.suffix(2)), radix: 16) else {
+              let checksum = UInt8(String(code.prefix(2)), radix: 16) else {
             throw DriverError.pairingFailed("Код legacy-сопряжения должен содержать 4 шестнадцатеричных символа")
         }
 
@@ -372,7 +371,7 @@ enum AndroidTVLegacyMessages {
     }
 }
 
-private final class LegacyV1JSONMessageStream: @unchecked Sendable {
+final class LegacyV1JSONMessageStream: @unchecked Sendable {
     private let lock = NSLock()
     private var buffer: [UInt8] = []
     private let maximumLength: UInt32 = 1_000_000
@@ -401,7 +400,7 @@ private final class LegacyV1JSONMessageStream: @unchecked Sendable {
     }
 }
 
-private final class LegacyV1CommandMessageStream: @unchecked Sendable {
+final class LegacyV1CommandMessageStream: @unchecked Sendable {
     private let lock = NSLock()
     private var buffer: [UInt8] = []
     private let maximumLength = 65_535
