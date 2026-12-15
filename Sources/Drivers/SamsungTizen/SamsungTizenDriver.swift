@@ -6,6 +6,7 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
     var credentialsSink: ((DriverCredentials) -> Void)?
 
     private var channel: WebSocketChannel?
+    private var eventReaderTask: Task<Void, Never>?
     private var connected = false
 
     private let stateLock = NSLock()
@@ -36,6 +37,7 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
         emit(.connecting)
         _ = try await openChannel()
         connected = true
+        if let channel { startEventReader(channel) }
         tvLog("Tizen pairing complete", subsystem: "tizen")
         emit(.connected)
     }
@@ -131,11 +133,39 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
             throw error
         }
         connected = true
+        if let channel { startEventReader(channel) }
         emit(.connected)
+    }
+
+    private func startEventReader(_ channel: WebSocketChannel) {
+        eventReaderTask?.cancel()
+        eventReaderTask = Task { [weak self] in
+            for await event in channel.events {
+                guard let self else { return }
+                switch event {
+                case .error(let message):
+                    guard self.channel === channel else { return }
+                    self.connected = false
+                    self.channel = nil
+                    self.emit(.failed(message))
+                    return
+                case .closed:
+                    guard self.channel === channel else { return }
+                    self.connected = false
+                    self.channel = nil
+                    self.emit(.disconnected)
+                    return
+                default:
+                    continue
+                }
+            }
+        }
     }
 
     func disconnect() async {
         connected = false
+        eventReaderTask?.cancel()
+        eventReaderTask = nil
         channel?.close()
         channel = nil
         emit(.disconnected)
