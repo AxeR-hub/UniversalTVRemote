@@ -62,6 +62,9 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 
     func pair(pinProvider: @escaping () async throws -> String) async throws {
         let (identity, certificateID) = try currentIdentity()
+        await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
+            sink?(credentials)
+        }
         emit(.connecting)
         let socket = TLSSocketConnection(host: device.host, port: 6467, identity: identity)
         let frames = ProtobufMessageStream()
@@ -111,10 +114,6 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 
         socket.close()
         readerTask?.cancel()
-        storedCredentials.certificateID = certificateID
-        await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
-            sink?(credentials)
-        }
         emit(.idle)
     }
 
