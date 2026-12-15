@@ -12,9 +12,13 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
     let stateStream: AsyncStream<ConnectionState>
 
     var capabilities: Set<DriverCapability> {
-        var caps: Set<DriverCapability> = [.playback, .volume, .absoluteVolume]
-        if avTransportURL != nil || renderingControlURL != nil {
+        var caps: Set<DriverCapability> = []
+        if avTransportURL != nil {
             caps.insert(.playback)
+        }
+        if renderingControlURL != nil {
+            caps.insert(.volume)
+            caps.insert(.absoluteVolume)
         }
         return caps
     }
