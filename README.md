@@ -19,7 +19,7 @@ Sources/
 ├── Drivers/
 │   ├── AndroidTV/           Remote v2 (TLS + Protobuf) и legacy Anymote v1
 │   ├── LGWebOS/             SSAP WebSocket, client-key, pointer socket
-│   ├── SamsungTizen/        Secure/legacy WebSocket, token, TouchRemote, IME
+│   ├── SamsungTizen/        Secure/legacy WebSocket, token, ProcessMouseDevice, IME
 │   └── DLNA/                UPnP AVTransport и RenderingControl
 └── Features/                Devices, Pairing, Remote, TextInput, Voice, Diagnostics
 ```
@@ -29,7 +29,7 @@ Sources/
 | Возможность | Android TV v2 | Android TV v1 | LG webOS | Samsung Tizen | DLNA |
 |---|---|---|---|---|---|
 | D-pad / навигация | Да | Да | Да | Да | — |
-| Курсор | — | — | Pointer socket | TouchRemote | — |
+| Курсор | — | — | Pointer socket | ProcessMouseDevice | — |
 | Ввод текста | IME buffer | Текстовые команды | insertText | SendInputString (Unicode/IME) | — |
 | Громкость | Да | Да | Да | Vol+/Vol− | RenderingControl |
 | Питание | Да | Да | Да | Да | — |
