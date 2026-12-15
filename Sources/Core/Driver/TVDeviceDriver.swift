@@ -68,6 +68,8 @@ protocol TVDeviceDriver: AnyObject {
     func powerToggle() async throws
     func launchApp(_ shortcut: AppShortcut) async throws
     func search(_ query: String) async throws
+    func openSettings() async throws
+    func openQuickSettings() async throws
 }
 
 extension TVDeviceDriver {
@@ -106,6 +108,9 @@ extension TVDeviceDriver {
         try await Task.sleep(nanoseconds: 400_000_000)
         try await pressEnter()
     }
+
+    func openSettings() async throws { throw DriverError.unsupported("открытие настроек ТВ") }
+    func openQuickSettings() async throws { throw DriverError.unsupported("быстрые настройки ТВ") }
 }
 
 protocol PairingDriver: TVDeviceDriver {
