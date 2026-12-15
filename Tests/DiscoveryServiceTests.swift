@@ -66,6 +66,6 @@ final class DiscoveryServiceTests: XCTestCase {
     func testSubnetProbeIncludesSecureAndPairingPorts() {
         let ports = Set(SubnetProbe.portKinds.map(\.port))
 
-        XCTAssertTrue(ports.isSuperset(of: [6466, 6467, 3000, 3001, 8001, 8002]))
+        XCTAssertTrue(ports.isSuperset(of: Set([6466, 6467, 3000, 3001, 8001, 8002])))
     }
 }
