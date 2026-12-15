@@ -141,16 +141,22 @@ enum SelfSignedCertificate {
             + DER.bitString(content: [0] + publicKeyBytes))
         tbs.append(contentsOf: spki)
 
+        // TBSCertificate itself must be a DER SEQUENCE, and the signature
+        // covers that complete encoded sequence (including its tag and length).
+        let tbsCertificate = DER.sequence(content: tbs)
+
         var signatureError: Unmanaged<CFError>?
         guard let signature = SecKeyCreateSignature(
             privateKey,
             .rsaSignatureMessagePKCS1v15SHA256,
-            Data(tbs) as CFData,
+            Data(tbsCertificate) as CFData,
             &signatureError) as Data? else {
             throw CertificateError.signingFailed
         }
         let algorithm = DER.algorithmIdentifier(oid: signatureOID, nullParams: true)
-        let certificate = DER.sequence(content: [UInt8](Data(tbs)) + algorithm + DER.bitString(content: [0] + [UInt8](signature)))
+        let certificate = DER.sequence(
+            content: tbsCertificate + algorithm + DER.bitString(content: [0] + [UInt8](signature))
+        )
         return Data(certificate)
     }
 
