@@ -112,7 +112,7 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
             } catch {
                 lastError = error
                 candidate?.close()
-                if controlChannel === candidate { controlChannel = nil }
+                controlChannel = nil
             }
         }
         throw lastError
