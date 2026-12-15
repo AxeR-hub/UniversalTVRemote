@@ -54,7 +54,7 @@ enum SelfSignedCertificate {
         ]
         let addStatus = SecItemAdd(addCertificate as CFDictionary, nil)
         guard addStatus == errSecSuccess || addStatus == errSecDuplicateItem else {
-            tvLog("Unable to add certificate to Keychain (OSStatus \\(addStatus))", subsystem: "security")
+            tvLog("Unable to add certificate to Keychain (OSStatus \(addStatus))", subsystem: "security")
             return nil
         }
 
@@ -76,7 +76,7 @@ enum SelfSignedCertificate {
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         guard status == errSecSuccess, let result else {
-            tvLog("Unable to resolve certificate identity (OSStatus \\(status))", subsystem: "security")
+            tvLog("Unable to resolve certificate identity (OSStatus \(status))", subsystem: "security")
             return nil
         }
         return result as! SecIdentity
