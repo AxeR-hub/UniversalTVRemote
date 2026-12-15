@@ -40,7 +40,7 @@ struct RemoteView: View {
         .preferredColorScheme(.dark)
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showKeyboard) {
-            KeyboardSheet(hasLiveInput: model.hasTextInput) { text, enter in
+            KeyboardSheet { text, enter in
                 model.submitText(text, pressEnter: enter)
             }
             .presentationDetents([.medium])
