@@ -36,7 +36,7 @@ enum SelfSignedCertificate {
             KeychainStore.deletePrivateKey(tag: keyTag)
             throw CertificateError.identityCreationFailed
         }
-        guard let identity = identity(certificate: certificate) else {
+        guard let identity = identity(certificate: certificate, privateKeyTag: keyTag) else {
             KeychainStore.removeCertificate(data: certificateData)
             KeychainStore.deletePrivateKey(tag: keyTag)
             throw CertificateError.identityCreationFailed
