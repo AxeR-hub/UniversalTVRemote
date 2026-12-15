@@ -66,21 +66,32 @@ enum Protobuf {
         mutating func readVarint() -> UInt64? {
             var result: UInt64 = 0
             var shift: UInt64 = 0
+            var count = 0
             while offset < bytes.count {
                 let byte = bytes[offset]
                 offset += 1
+                count += 1
+
+                // A UInt64 varint is at most ten bytes; the tenth byte may
+                // contain only bit zero.
+                if count == 10 && byte > 1 { return nil }
                 result |= UInt64(byte & 0x7F) << shift
                 if byte & 0x80 == 0 { return result }
+                if count == 10 { return nil }
                 shift += 7
-                if shift >= 64 { return nil }
             }
             return nil
         }
 
         mutating func readTag() -> (field: Int, wire: WireType)? {
             guard let key = readVarint() else { return nil }
-            guard let wire = WireType(rawValue: UInt8(truncatingIfNeeded: key & 0x07)) else { return nil }
-            return (Int(key >> 3), wire)
+            let fieldNumber = key >> 3
+            guard fieldNumber > 0,
+                  fieldNumber <= 0x1FFF_FFFF,
+                  let wire = WireType(rawValue: UInt8(truncatingIfNeeded: key & 0x07)) else {
+                return nil
+            }
+            return (Int(fieldNumber), wire)
         }
 
         mutating func readLengthDelimited() -> [UInt8]? {
