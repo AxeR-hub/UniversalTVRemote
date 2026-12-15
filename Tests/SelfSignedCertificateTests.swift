@@ -18,7 +18,7 @@ final class SelfSignedCertificateTests: XCTestCase {
             SecCertificateCreateWithData(nil, certificateData as CFData)
         )
         let resolvedIdentity = try XCTUnwrap(
-            SelfSignedCertificate.identity(certificate: certificate)
+            SelfSignedCertificate.identity(certificate: certificate, privateKeyTag: keyTag)
         )
 
         let originalPrivateKey = try privateKey(from: identity)
@@ -44,8 +44,8 @@ final class SelfSignedCertificateTests: XCTestCase {
         let certificate = try XCTUnwrap(
             SecCertificateCreateWithData(nil, certificateData as CFData)
         )
-        let first = try XCTUnwrap(SelfSignedCertificate.identity(certificate: certificate))
-        let second = try XCTUnwrap(SelfSignedCertificate.identity(certificate: certificate))
+        let first = try XCTUnwrap(SelfSignedCertificate.identity(certificate: certificate, privateKeyTag: keyTag))
+        let second = try XCTUnwrap(SelfSignedCertificate.identity(certificate: certificate, privateKeyTag: keyTag))
 
         XCTAssertEqual(
             try externalRepresentation(of: privateKey(from: first)),
