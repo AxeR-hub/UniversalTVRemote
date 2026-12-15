@@ -62,6 +62,15 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
                 let opened = try await WebSocketChannel.connect(url: url, acceptSelfSigned: true)
                 self.channel = opened
                 var eventIterator = opened.events.makeAsyncIterator()
+                let handshakeTimeout = Task {
+                    do {
+                        try await Task.sleep(nanoseconds: 30_000_000_000)
+                    } catch {
+                        return
+                    }
+                    opened.close()
+                }
+                defer { handshakeTimeout.cancel() }
                 while let event = await eventIterator.next() {
                     switch event {
                     case .text(let text):
