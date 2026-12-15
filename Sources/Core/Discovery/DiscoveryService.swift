@@ -38,7 +38,7 @@ final class DiscoveryService: ObservableObject {
         }
 
         for hit in mdnsResults {
-            let host = normalizedHost(hit.host)
+            let host = Self.normalizedHost(hit.host)
             guard !host.isEmpty else { continue }
             // Keep each protocol discovery result until deduplication so an SSDP
             // DLNA record cannot hide a real Android TV / webOS / Tizen endpoint.
@@ -93,7 +93,7 @@ final class DiscoveryService: ObservableObject {
 
     private func classifyMDNS(hit: MDNSHit,
                               ssdpDescriptions: [String: UPnPDescriptionParser]) -> TVDevice? {
-        let host = normalizedHost(hit.host)
+        let host = Self.normalizedHost(hit.host)
         switch hit.serviceType {
         case "_androidtvremote2._tcp":
             return TVDevice(name: hit.name, brand: "Android", host: host, port: hit.port > 0 ? hit.port : 6466,
@@ -110,7 +110,7 @@ final class DiscoveryService: ObservableObject {
             return nil
         default:
             for (location, description) in ssdpDescriptions {
-                guard let url = URL(string: location), url.host == host else { continue }
+                guard let url = URL(string: location), let rawHost = url.host, Self.normalizedHost(rawHost) == host else { continue }
                 if let device = Self.classifySSDP(location: location, description: description) {
                     return TVDevice(name: hit.name, brand: device.brand, model: device.model,
                                     host: host, port: device.port, kind: device.kind, source: "mDNS+SSDP",
@@ -121,14 +121,17 @@ final class DiscoveryService: ObservableObject {
         }
     }
 
-    private func normalizedHost(_ host: String) -> String {
-        var result = host
-        if let percent = result.firstIndex(of: "%") {
-            result = String(result[..<percent])
+    static func normalizedHost(_ host: String) -> String {
+        let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("["), trimmed.hasSuffix("]"), trimmed.count > 2 {
+            return String(trimmed.dropFirst().dropLast())
         }
-        return result
-            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
-            .replacingOccurrences(of: "..", with: ".")
+        // Preserve IPv6 zone identifiers: link-local addresses need the
+        // interface scope after '%' to remain routable.
+        if !trimmed.contains(":") && !trimmed.contains("%") && trimmed.hasSuffix(".") {
+            return String(trimmed.dropLast())
+        }
+        return trimmed
     }
 
     static func deduplicate(_ devices: [TVDevice]) -> [TVDevice] {
