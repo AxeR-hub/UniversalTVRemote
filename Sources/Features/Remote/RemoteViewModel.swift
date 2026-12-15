@@ -76,7 +76,12 @@ final class RemoteViewModel: ObservableObject {
     }
 
     func connect() async {
-        guard let driver, !connectOperationInProgress, !pairingOperationInProgress else { return }
+        guard !pairingOperationInProgress else { return }
+        await connectDriver()
+    }
+
+    private func connectDriver() async {
+        guard let driver, !connectOperationInProgress else { return }
         connectOperationInProgress = true
         phase = .connecting
         do {
@@ -112,8 +117,7 @@ final class RemoteViewModel: ObservableObject {
                 return try await self.requestPin()
             })
             lastAction = "Сопряжение выполнено"
-            pairingOperationInProgress = false
-            await connect()
+            await connectDriver()
         } catch {
             phase = .failed(error.localizedDescription)
         }
