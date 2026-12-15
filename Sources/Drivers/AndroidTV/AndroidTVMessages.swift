@@ -58,21 +58,20 @@ enum AndroidTVKeyCode {
 }
 
 enum AndroidTVPairingStatus {
-    static let ok: UInt64 = 1
-    static let badPin: UInt64 = 2
+    static let ok: UInt64 = 200
+    static let badSecret: UInt64 = 402
 }
 
 enum AndroidTVPairingField {
-    static let status = 1
-    static let protocolVersion = 2
-    static let pairingRequest = 3
-    static let pairingRequestAck = 4
-    static let pairingOption = 5
-    static let pairingOptionAck = 6
-    static let pairingConfiguration = 7
-    static let pairingConfigurationAck = 8
-    static let pairingSecret = 9
-    static let pairingSecretAck = 10
+    static let protocolVersion = 1
+    static let status = 2
+    static let pairingRequest = 10
+    static let pairingRequestAck = 11
+    static let options = 20
+    static let configuration = 30
+    static let configurationAck = 31
+    static let secret = 40
+    static let secretAck = 41
 }
 
 enum AndroidTVRemoteField {
@@ -101,45 +100,83 @@ enum AndroidTVRemoteField {
 }
 
 enum AndroidTVMessages {
-    // Android TV Remote v2 messages are prefixed by a 4-byte big-endian length.
+    // Android TV Remote v2 uses protobuf varint-delimited messages.
     static func framed(_ message: Data) -> Data {
-        let length = UInt32(clamping: message.count)
-        var frame = Data([
-            UInt8(truncatingIfNeeded: length >> 24),
-            UInt8(truncatingIfNeeded: length >> 16),
-            UInt8(truncatingIfNeeded: length >> 8),
-            UInt8(truncatingIfNeeded: length)
-        ])
-        frame.append(message)
-        return frame
+        var frame: [UInt8] = []
+        Protobuf.appendVarint(UInt64(message.count), to: &frame)
+        frame.append(contentsOf: message)
+        return Data(frame)
+    }
+
+    private static func outerMessage(field: Int, payload: [UInt8]) -> Data {
+        var message = Protobuf.int32(field: AndroidTVPairingField.protocolVersion, 2)
+        message += Protobuf.int32(field: AndroidTVPairingField.status, Int32(AndroidTVPairingStatus.ok))
+        message += Protobuf.message(field: field, payload)
+        return Data(message)
     }
 
     static func pairingRequest(serviceName: String, clientName: String) -> Data {
-        var payload = Protobuf.string(field: 1, serviceName)
-        payload += Protobuf.string(field: 2, clientName)
-        return Data(Protobuf.message(field: AndroidTVPairingField.pairingRequest, payload))
+        let payload = Protobuf.string(field: 1, serviceName)
+            + Protobuf.string(field: 2, clientName)
+        return outerMessage(field: AndroidTVPairingField.pairingRequest, payload: payload)
     }
 
     static func pairingOption() -> Data {
-        let encoding = Protobuf.int32(field: 1, 1)
-        let output = Protobuf.message(field: 1, encoding)
-        let input = Protobuf.message(field: 2, encoding)
-        return Data(Protobuf.message(field: AndroidTVPairingField.pairingOption, output + input))
+        // EncodingType.HEXADECIMAL = 3; modern Android TV shows a six-character code.
+        let encoding = Protobuf.int32(field: 1, 3) + Protobuf.int32(field: 2, 6)
+        let options = Protobuf.message(field: 1, encoding)
+            + Protobuf.int32(field: 3, 1) // ROLE_TYPE_INPUT
+        return outerMessage(field: AndroidTVPairingField.options, payload: options)
     }
 
-    static func pairingConfiguration(serviceName: String, clientName: String) -> Data {
-        let encoding = Protobuf.int32(field: 1, 1)
-        let input = Protobuf.message(field: 3, encoding)
-        let output = Protobuf.message(field: 4, encoding)
-        var payload = Protobuf.string(field: 1, serviceName)
-        payload += Protobuf.string(field: 2, clientName)
-        payload += input + output
-        payload += Protobuf.int32(field: 5, 1)
-        return Data(Protobuf.message(field: AndroidTVPairingField.pairingConfiguration, payload))
+    static func pairingConfiguration() -> Data {
+        let encoding = Protobuf.int32(field: 1, 3) + Protobuf.int32(field: 2, 6)
+        let configuration = Protobuf.message(field: 1, encoding)
+            + Protobuf.int32(field: 2, 1) // ROLE_TYPE_INPUT
+        return outerMessage(field: AndroidTVPairingField.configuration, payload: configuration)
     }
 
     static func pairingSecret(_ secret: [UInt8]) -> Data {
-        Data(Protobuf.message(field: AndroidTVPairingField.pairingSecret, Protobuf.bytes(field: 1, secret)))
+        return outerMessage(
+            field: AndroidTVPairingField.secret,
+            payload: Protobuf.bytes(field: 1, secret))
+    }
+
+    static func pairingSecret(clientCertificate: SecCertificate,
+                              serverCertificate: SecCertificate,
+                              pin: String) throws -> [UInt8] {
+        let code = pin.uppercased()
+        guard code.count == 6,
+              code.allSatisfy({ $0.isASCII && ("0"..."9").contains($0) || ("A"..."F").contains($0) }),
+              let checksum = UInt8(String(code.prefix(2)), radix: 16),
+              let nonce = decodeHex(String(code.suffix(4))) else {
+            throw DriverError.pairingFailed("Код должен содержать 6 шестнадцатеричных символов")
+        }
+
+        let client = try SelfSignedCertificate.rsaPublicKeyNumbers(from: clientCertificate)
+        let server = try SelfSignedCertificate.rsaPublicKeyNumbers(from: serverCertificate)
+        var input = Data()
+        input.append(contentsOf: client.modulus)
+        input.append(contentsOf: client.exponent)
+        input.append(contentsOf: server.modulus)
+        input.append(contentsOf: server.exponent)
+        input.append(contentsOf: nonce)
+        let digest = [UInt8](SHA256.hash(data: input))
+        guard digest.first == checksum else {
+            throw DriverError.pairingFailed("Контрольная часть кода не совпала. Проверьте код на экране ТВ.")
+        }
+        return digest
+    }
+
+    private static func decodeHex(_ value: String) -> [UInt8]? {
+        let characters = Array(value)
+        guard characters.count.isMultiple(of: 2) else { return nil }
+        var bytes: [UInt8] = []
+        for index in stride(from: 0, to: characters.count, by: 2) {
+            guard let byte = UInt8(String(characters[index...index + 1]), radix: 16) else { return nil }
+            bytes.append(byte)
+        }
+        return bytes
     }
 
     static func remoteStart(deviceName: String) -> Data {
@@ -210,9 +247,9 @@ enum AndroidTVMessages {
             case AndroidTVPairingField.protocolVersion:
                 return reader.skip(wire: wire)
             case AndroidTVPairingField.pairingRequestAck,
-                 AndroidTVPairingField.pairingOptionAck,
-                 AndroidTVPairingField.pairingConfigurationAck,
-                 AndroidTVPairingField.pairingSecretAck:
+                 AndroidTVPairingField.options,
+                 AndroidTVPairingField.configurationAck,
+                 AndroidTVPairingField.secretAck:
                 guard wire == .lengthDelimited,
                       let sub = reader.readLengthDelimited() else { return false }
                 result.payloadField = field
