@@ -8,7 +8,7 @@ on:
 # Only the newest commit on a branch needs a full validation run.
 # Cancel stale queued/running runs so the final release candidate gets a runner.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-release2
   cancel-in-progress: true
 
 jobs:
