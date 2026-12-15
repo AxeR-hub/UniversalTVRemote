@@ -165,7 +165,29 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
         }
         connected = true
         emit(.connected)
-        try? await socket.send(AnymoteCodec.encode(
+        readerTask?.cancel()
+        readerTask = Task { [weak self] in
+            for await event in socket.events {
+                guard let self else { return }
+                switch event {
+                case .error(let message):
+                    if self.connected {
+                        self.connected = false
+                        self.emit(.failed(message))
+                    }
+                    return
+                case .closed:
+                    if self.connected {
+                        self.connected = false
+                        self.emit(.disconnected)
+                    }
+                    return
+                case .connected, .data:
+                    continue
+                }
+            }
+        }
+        try await socket.send(AnymoteCodec.encode(
             type: .deviceInfo,
             payload: AnymoteCodec.protobufDeviceInfo(name: clientName)))
     }
