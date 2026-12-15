@@ -8,21 +8,31 @@ enum CertificateError: Error {
 }
 
 enum SelfSignedCertificate {
-    static func createIdentity(commonName: String) throws -> (identity: SecIdentity, certificateData: Data) {
-        let tag = "tvremote.client.\(UUID().uuidString)"
+    static func createIdentity(commonName: String, keyTag: String) throws -> (identity: SecIdentity, certificateData: Data) {
         let attributes: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
             kSecAttrKeySizeInBits as String: 256,
             kSecAttrIsPermanent as String: true,
-            kSecAttrApplicationTag as String: Data(tag.utf8)
+            kSecAttrApplicationTag as String: Data(keyTag.utf8)
         ]
         var keyError: Unmanaged<CFError>?
         guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &keyError) else {
             throw CertificateError.keyGenerationFailed
         }
-        let certificateData = try certificateData(privateKey: privateKey, commonName: commonName)
-        guard let certificate = SecCertificateCreateWithData(nil, certificateData as CFData),
-              let identity = identity(certificate: certificate) else {
+        let certificateData: Data
+        do {
+            certificateData = try certificateData(privateKey: privateKey, commonName: commonName)
+        } catch {
+            KeychainStore.deletePrivateKey(tag: keyTag)
+            throw error
+        }
+        guard let certificate = SecCertificateCreateWithData(nil, certificateData as CFData) else {
+            KeychainStore.deletePrivateKey(tag: keyTag)
+            throw CertificateError.identityCreationFailed
+        }
+        guard let identity = identity(certificate: certificate) else {
+            KeychainStore.removeCertificate(data: certificateData)
+            KeychainStore.deletePrivateKey(tag: keyTag)
             throw CertificateError.identityCreationFailed
         }
         return (identity, certificateData)
