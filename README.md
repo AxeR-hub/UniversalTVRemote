@@ -8,79 +8,65 @@
 
 ```
 Sources/
-├── App/                     RemoteApp, RootView (автопереподключение к последнему ТВ)
+├── App/                     RemoteApp, RootView (автоподключение к последнему ТВ)
 ├── Core/
 │   ├── Models/              TVDevice, RemoteKey, AppShortcut
-│   ├── Driver/              Протокол TVDeviceDriver + DriverRegistry (фабрика драйверов)
-│   ├── Discovery/           mDNS (NWBrowser), SSDP (M-SEARCH через NWConnection UDP),
-│   │                        DiscoveryService (классификация: бренд/модель/драйвер)
-│   ├── Transport/           TLSSocketConnection (клиентский TLS-сертификат),
-│   │                        WebSocketChannel (wss к локальным ТВ), Protobuf-кодек
-│   │                        и фрейминг сообщений
-│   ├── Security/            SelfSignedCertificate — генерация X.509 (EC P-256) в DER
-│   │                        и SecIdentity на устройстве, KeychainStore
-│   └── Storage/             DeviceStore (сохранённые ТВ), LogStore (журнал для диагностики)
+│   ├── Driver/              TVDeviceDriver + DriverRegistry
+│   ├── Discovery/           mDNS, SSDP, классификация устройств, TCP probe
+│   ├── Transport/           TLS, WebSocket, Protobuf и TCP framing
+│   ├── Security/            X.509 EC P-256, TLS certificate pinning, Keychain
+│   └── Storage/             DeviceStore и LogStore
 ├── Drivers/
-│   ├── AndroidTV/           AndroidTVRemote2Driver (TLS + Protobuf, порты 6466/6467,
-│   │                        pairing по PIN, SHA-256 секрет, сертификат в Keychain),
-│   │                        AndroidTVLegacyDriver (Anymote v1, client-cert TLS)
-│   ├── LGWebOS/             SSAP WebSocket 3000/3001, client-key в Keychain,
-│   │                        нативный курсор через pointer socket
-│   ├── SamsungTizen/        WebSocket 8001/8002, токен сопряжения в Keychain,
-│   │                        pointer через TouchRemote, apps через ed.apps.launch
-│   └── DLNA/                UPnP AVTransport/RenderingControl (SOAP), громкость/медиа
-└── Features/
-    ├── Devices/             Список ТВ, сканирование, ручное добавление по IP
-    ├── Pairing/             PIN-ввод (Android TV), prompt-инструкции (LG/Samsung)
-    ├── Remote/              Пульт: тачпад/D-pad, громкость, каналы, медиа, apps
-    ├── TextInput/           Клавиатура (live-режим) и голосовой поиск
-    ├── Voice/               SFSpeechRecognizer (ru-RU/en-US) на стороне iOS
-    └── Diagnostics/         Проверка локальной сети, TCP-проба портов, журнал
+│   ├── AndroidTV/           Remote v2 (TLS + Protobuf) и legacy Anymote v1
+│   ├── LGWebOS/             SSAP WebSocket, client-key, pointer socket
+│   ├── SamsungTizen/        Secure/legacy WebSocket, token, TouchRemote, IME
+│   └── DLNA/                UPnP AVTransport и RenderingControl
+└── Features/                Devices, Pairing, Remote, TextInput, Voice, Diagnostics
 ```
 
-### Драйверы: что поддерживается
+### Драйверы: реализованные возможности
 
 | Возможность | Android TV v2 | Android TV v1 | LG webOS | Samsung Tizen | DLNA |
 |---|---|---|---|---|---|
-| D-pad / навигация | ✅ | ✅ | ✅ | ✅ | — |
-| Настоящий курсор | — | — | ✅ (pointer socket) | ✅ (TouchRemote) | — |
-| Ввод текста | ✅ (IME buffer) | ✅ | ✅ (insertText) | посимвольно KEY_* | — |
-| Громкость | ✅ | ✅ | ✅ + точная | ✅ | ✅ точная |
-| Питание | ✅ | ✅ | ✅ | ✅ | — |
-| Каналы | ✅ | — | ✅ | ✅ | — |
-| Запуск приложений | ✅ | ✅ | ✅ | ✅ | — |
-| Голосовой поиск | ✅ (SEARCH + IME, опц. RemoteVoice*) | ✅ (текст) | ✅ (текст) | ✅ (текст) | — |
+| D-pad / навигация | Да | Да | Да | Да | — |
+| Курсор | — | — | Pointer socket | TouchRemote | — |
+| Ввод текста | IME buffer | Текстовые команды | insertText | SendInputString (Unicode/IME) | — |
+| Громкость | Да | Да | Да | Vol+/Vol− | RenderingControl |
+| Питание | Да | Да | Да | Да | — |
+| Каналы | Да | — | Да | Да | — |
+| Запуск приложений | Да | Да | Да | Да | — |
+| Голосовой поиск | Текст; native voice зависит от прошивки | Текст | Текст | Текст | — |
 
-Голос: речь распознаётся на iPhone (`SFSpeechRecognizer`, ru/en), затем драйвер открывает поиск на ТВ и отправляет текст. Для Android TV v2 дополнительно реализована передача нативного голосового потока (`RemoteVoiceBegin/Payload/End`) через `streamVoice(samples:)` — прошивки принимают её не везде, по умолчанию используется текстовый путь.
+**Важно:** наличие реализации протокола не означает подтверждённую совместимость со всеми моделями и версиями прошивок. Samsung IME и Unicode-ввод, в частности, требуют проверки на реальном телевизоре; разные поколения Tizen ведут себя неодинаково.
 
-## Быстрый старт
+Голос распознаётся на iPhone через `SFSpeechRecognizer` (ru/en), затем поисковый запрос отправляется телевизору. Native voice stream Android TV поддерживается не всеми прошивками, поэтому используется текстовый путь как основной.
 
-1. Установите [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`.
-2. В папке проекта: `xcodegen generate` — появится `UniversalTVRemote.xcodeproj`.
-3. Откройте проект в Xcode, выберите команду подписи (Signing & Capabilities → Team).
-4. Соберите на устройство или симуляторе.
+## Сборка и установка
 
-Подробная сборка подписанного `.ipa` — в **[BUILD_IPA.md](BUILD_IPA.md)**.
+Исходный проект собирается через XcodeGen и Xcode на macOS. GitHub Actions автоматически запускает XCTest, создаёт **unsigned IPA** и сохраняет его как артефакт. Такой IPA ещё не подписан и напрямую на iPhone не устанавливается.
 
-## Ключевые разрешения (Info.plist)
+Для пользователя Windows с бесплатным Apple ID предусмотрен путь sideload через Sideloadly: утилита подписывает IPA локально учётной записью Apple ID и устанавливает его на подключённый iPhone. Бесплатная подпись обычно действует 7 дней, после чего приложение нужно переподписать. Подробности — в [BUILD_IPA.md](BUILD_IPA.md).
 
-Уже прописаны в `project.yml`:
+## Разрешения iOS
+
+В `project.yml` настроены:
 
 - `NSLocalNetworkUsageDescription` — доступ к локальной сети;
-- `NSBonjourServices` — `_androidtvremote2._tcp`, `_androidtvremote._tcp`, `_googlecast._tcp`, `_airplay._tcp`, `_raop._tcp`, `_lge-remote-control._tcp`, `_spotify-connect._tcp`;
-- `NSMicrophoneUsageDescription` — голосовой поиск;
-- `NSSpeechRecognitionUsageDescription` — распознавание речи;
-- `NSAppTransportSecurity → NSAllowsLocalNetworking` — HTTP/WS к локальным IP.
+- `NSBonjourServices` — сервисы Android TV Remote, Google Cast, AirPlay, LG и другие;
+- `NSMicrophoneUsageDescription` и `NSSpeechRecognitionUsageDescription` — голосовой поиск;
+- `NSAppTransportSecurity → NSAllowsLocalNetworking` — сетевой доступ к локальным устройствам.
 
 ## Заметки по устройствам
 
-- **Thomson/TCL (V8-R41KT01)** — Android TV 9: протокол v2, сопряжение по 4-значному PIN на экране ТВ. Если порт 6467 закрыт, попробуйте legacy-драйвер.
-- **LG webOS** — первый запуск: подтвердите запрос на ТВ; `client-key` сохраняется в Keychain, дальше соединение бесшовное. Для курсора используется `getPointerInputSocket`.
-- **Samsung Tizen (2016+)** — при первом подключении подтвердите на ТВ; токен из ответа сохраняется и подставляется в URL. Модели 2014–2015 требуют старого API — используйте DLNA-драйвер.
-- **Прочие ТВ** — DLNA: воспроизведение/стоп/перемотка и точная громкость через RenderingControl.
+- **Thomson/TCL (V8-R41KT01)** — Android TV; сначала пробуется Remote v2 с PIN-сопряжением. Поддержка зависит от версии прошивки и доступности сервисов Remote.
+- **LG webOS** — пользователь подтверждает запрос на ТВ; client-key сохраняется в Keychain. Для курсора используется pointer socket.
+- **Samsung Tizen** — сначала пробуется secure WebSocket, затем legacy endpoint при отсутствии закреплённого secure-сертификата. Токен сохраняется в Keychain. Старые поколения могут требовать иной API.
+- **Прочие ТВ** — если доступен UPnP/DLNA, возможно базовое управление воспроизведением и громкостью; это не заменяет полноценный фирменный пульт.
 
-## Ограничения
+## Ограничения и безопасность
 
-- Приложение работает только в одной Wi-Fi сети с ТВ (локальные порты 1900/5353 UDP, TCP 3000/3001/6466/6467/8001/8002).
-- Точная громкость Samsung недоступна (протокол отдаёт только шаги Vol±).
-- Сертификаты/токены хранятся в Keychain устройства, никуда не передаются.
+- Телефон и ТВ должны быть доступны в одной локальной сети; гостевые сети и client isolation могут блокировать обнаружение и команды.
+- Точная громкость Samsung не предоставляется используемым Remote API: доступны шаги Vol+/Vol−.
+- Самоподписанные TLS-сертификаты закрепляются по принципу trust-on-first-use (TOFU). Первое соединение требует осторожности: fingerprint ещё не известен приложению.
+- Сертификаты, ключи и токены хранятся в Keychain iPhone и не отправляются на сторонние серверы.
+- Совместимость с конкретными моделями должна подтверждаться тестами на реальном оборудовании.
