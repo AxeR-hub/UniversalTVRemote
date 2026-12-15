@@ -58,7 +58,7 @@ enum SelfSignedCertificate {
     /// pairs its public-key hash with the tagged private key.
     static func identity(certificate: SecCertificate,
                          privateKeyTag: String) throws -> SecIdentity {
-        let label = "UniversalTVRemote.\\(privateKeyTag)"
+        let label = "UniversalTVRemote.\(privateKeyTag)"
         let addCertificate: [String: Any] = [
             kSecClass as String: kSecClassCertificate,
             kSecValueRef as String: certificate,
@@ -67,7 +67,7 @@ enum SelfSignedCertificate {
         ]
         let addStatus = SecItemAdd(addCertificate as CFDictionary, nil)
         guard addStatus == errSecSuccess || addStatus == errSecDuplicateItem else {
-            throw CertificateError.identityCreationFailed("добавление сертификата в Keychain: OSStatus \\(addStatus)")
+            throw CertificateError.identityCreationFailed("добавление сертификата в Keychain: OSStatus \(addStatus)")
         }
 
         guard let privateKey = KeychainStore.loadPrivateKey(tag: privateKeyTag),
@@ -90,7 +90,7 @@ enum SelfSignedCertificate {
               let issuer = certificateAttributes[kSecAttrIssuer as String] as? Data,
               let serialNumber = certificateAttributes[kSecAttrSerialNumber as String] as? Data,
               let publicKeyHash = certificateAttributes[kSecAttrPublicKeyHash as String] as? Data else {
-            throw CertificateError.identityCreationFailed("не удалось получить атрибуты сертификата: OSStatus \\(certificateStatus)")
+            throw CertificateError.identityCreationFailed("не удалось получить атрибуты сертификата: OSStatus \(certificateStatus)")
         }
         guard publicKeyHash == applicationLabel else {
             throw CertificateError.identityCreationFailed("хэш сертификата не совпадает с application label закрытого ключа")
@@ -110,7 +110,7 @@ enum SelfSignedCertificate {
         var result: CFTypeRef?
         let status = SecItemCopyMatching(identityQuery as CFDictionary, &result)
         guard status == errSecSuccess, let result else {
-            throw CertificateError.identityCreationFailed("получение SecIdentity из Data Protection Keychain: OSStatus \\(status)")
+            throw CertificateError.identityCreationFailed("получение SecIdentity из Data Protection Keychain: OSStatus \(status)")
         }
         return result as! SecIdentity
     }
