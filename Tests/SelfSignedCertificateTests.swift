@@ -55,7 +55,7 @@ final class SelfSignedCertificateTests: XCTestCase {
 
 
     func testGeneratedCertificateUsesRSA2048AndExposesPairingNumbers() throws {
-        let keyTag = "test.tvremote.rsa.\\(UUID().uuidString)"
+        let keyTag = "test.tvremote.rsa.\(UUID().uuidString)"
         let (identity, certificateData) = try SelfSignedCertificate.createIdentity(
             commonName: "TVRemote-RSA-Test",
             keyTag: keyTag
