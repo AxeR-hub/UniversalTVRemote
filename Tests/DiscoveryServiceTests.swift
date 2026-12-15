@@ -117,6 +117,37 @@ final class DiscoveryServiceTests: XCTestCase {
 
 
     @MainActor
+    func testLGAndSamsungDLNAMetadataDoesNotImplyTheirRemoteProtocols() throws {
+        for manufacturer in ["LG Electronics", "Samsung Electronics"] {
+            let xml = """
+            <root><device>
+              <friendlyName>Living Room TV</friendlyName>
+              <manufacturer>\(manufacturer)</manufacturer>
+              <modelName>Generic Smart TV</modelName>
+              <serviceList>
+                <service>
+                  <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+                  <controlURL>/upnp/control/AVTransport</controlURL>
+                </service>
+              </serviceList>
+            </device></root>
+            """
+            let parser = UPnPDescriptionParser()
+            parser.parse(Data(xml.utf8))
+
+            let device = try XCTUnwrap(
+                DiscoveryService.classifySSDP(
+                    location: "http://192.168.1.88:1400/description.xml",
+                    description: parser
+                )
+            )
+
+            XCTAssertEqual(device.kind, .dlna)
+            XCTAssertEqual(device.port, 1400)
+        }
+    }
+
+    @MainActor
     func testSonyDLNAMetadataDoesNotImplyAndroidRemoteProtocol() throws {
         let xml = """
         <root><device>
