@@ -34,12 +34,8 @@ final class DiscoveryService: ObservableObject {
         for hit in mdnsResults {
             let host = normalizedHost(hit.host)
             guard !host.isEmpty else { continue }
-            if let existing = devices.firstIndex(where: { $0.host == host }) {
-                if devices[existing].name.isEmpty || devices[existing].name == host {
-                    devices[existing].name = hit.name
-                }
-                continue
-            }
+            // Keep each protocol discovery result until deduplication so an SSDP
+            // DLNA record cannot hide a real Android TV / webOS / Tizen endpoint.
             if let device = classifyMDNS(hit: hit, ssdpDescriptions: descriptions) {
                 devices.append(device)
             }
