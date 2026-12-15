@@ -13,6 +13,7 @@ struct MDNSHit: Identifiable {
 final class MDNSBrowser: @unchecked Sendable {
     private var browsers: [NWBrowser] = []
     private var continuations: [AsyncStream<MDNSHit>.Continuation] = []
+    private let stateLock = NSLock()
     private let queue = DispatchQueue(label: "tvremote.mdns")
 
     static let interestingTypes = [
@@ -31,7 +32,9 @@ final class MDNSBrowser: @unchecked Sendable {
             for type in Self.interestingTypes {
                 startBrowser(type: type, continuation: continuation)
             }
+            stateLock.lock()
             continuations.append(continuation)
+            stateLock.unlock()
         }
         let deadlineTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
@@ -59,7 +62,9 @@ final class MDNSBrowser: @unchecked Sendable {
             }
         }
         browser.start(queue: queue)
+        stateLock.lock()
         browsers.append(browser)
+        stateLock.unlock()
     }
 
     private func resolve(result: NWBrowser.Result, type: String,
@@ -96,9 +101,14 @@ final class MDNSBrowser: @unchecked Sendable {
     }
 
     private func stop() {
-        browsers.forEach { $0.cancel() }
+        stateLock.lock()
+        let activeBrowsers = browsers
+        let activeContinuations = continuations
         browsers.removeAll()
-        continuations.forEach { $0.finish() }
         continuations.removeAll()
+        stateLock.unlock()
+
+        activeBrowsers.forEach { $0.cancel() }
+        activeContinuations.forEach { $0.finish() }
     }
 }
