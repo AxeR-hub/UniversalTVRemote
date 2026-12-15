@@ -47,7 +47,7 @@ targets:
           - _lge-remote-control._tcp
           - _spotify-connect._tcp
         NSMicrophoneUsageDescription: "Микрофон используется для голосового поиска на телевизоре."
-        NSSpeechRecognitionUsageDescription: "Распознавание речи на устройстве нужно, чтобы превращать голос в поисковый запрос для ТВ."
+        NSSpeechRecognitionUsageDescription: "Распознавание речи используется для преобразования голоса в поисковый запрос для телевизора."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         ITSAppUsesNonExemptEncryption: false
