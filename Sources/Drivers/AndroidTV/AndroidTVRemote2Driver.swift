@@ -10,6 +10,8 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     private var connected = false
     private var imeCounter: Int32 = 0
     private var imeFieldCounter: Int32 = 0
+    private var imeSelectionStart: Int32 = 0
+    private var imeSelectionEnd: Int32 = 0
     private let clientName: String
 
     private let stateLock = NSLock()
@@ -181,6 +183,15 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
                 guard let self, let message = AndroidTVMessages.parseRemote(bytes) else { return }
                 if let counter = message.imeCounter { self.imeCounter = counter }
                 if let fieldCounter = message.imeFieldCounter { self.imeFieldCounter = fieldCounter }
+                if let start = message.selectionStart { self.imeSelectionStart = start }
+                if let end = message.selectionEnd { self.imeSelectionEnd = end }
+                if message.payloadField == AndroidTVRemoteField.remoteImeKeyInject ||
+                   message.payloadField == AndroidTVRemoteField.remoteImeShowRequest {
+                    tvLog(
+                        "IME focus: field=\(self.imeFieldCounter), textCounter=\(self.imeCounter), selection=\(self.imeSelectionStart)...\(self.imeSelectionEnd)",
+                        subsystem: "androidtv2"
+                    )
+                }
                 if message.payloadField == AndroidTVRemoteField.remotePingRequest,
                    let value = message.pingValue {
                     Task {
@@ -245,7 +256,22 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func sendText(_ text: String) async throws {
-        try await sendRaw(AndroidTVMessages.remoteImeBatchEdit(text, imeCounter: imeCounter, fieldCounter: imeFieldCounter))
+        guard !text.isEmpty else { return }
+        tvLog(
+            "Sending IME text: utf16Length=\(text.utf16.count), field=\(imeFieldCounter), textCounter=\(imeCounter), selection=\(imeSelectionStart)...\(imeSelectionEnd)",
+            subsystem: "androidtv2"
+        )
+        try await sendRaw(AndroidTVMessages.remoteImeBatchEdit(
+            text,
+            imeCounter: imeCounter,
+            fieldCounter: imeFieldCounter,
+            selectionStart: imeSelectionStart,
+            selectionEnd: imeSelectionEnd
+        ))
+        let cursor = Int32(text.utf16.count)
+        imeSelectionStart += cursor
+        imeSelectionEnd = imeSelectionStart
+        imeCounter += 1
     }
 
     func pressEnter() async throws {
