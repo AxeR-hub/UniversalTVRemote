@@ -14,6 +14,20 @@ final class WebSocketChannel: NSObject, URLSessionWebSocketDelegate, @unchecked 
     private var session: URLSession?
     private var task: URLSessionWebSocketTask?
     private let acceptSelfSigned: Bool
+    private let mismatchLock = NSLock()
+    private var certificateMismatchDetected = false
+
+    private func markCertificateMismatch() {
+        mismatchLock.lock()
+        certificateMismatchDetected = true
+        mismatchLock.unlock()
+    }
+
+    private var hasCertificateMismatch: Bool {
+        mismatchLock.lock()
+        defer { mismatchLock.unlock() }
+        return certificateMismatchDetected
+    }
 
     private init(acceptSelfSigned: Bool) {
         self.acceptSelfSigned = acceptSelfSigned
@@ -107,7 +121,15 @@ final class WebSocketChannel: NSObject, URLSessionWebSocketDelegate, @unchecked 
            let trust = challenge.protectionSpace.serverTrust {
             let host = challenge.protectionSpace.host
             let port = challenge.protectionSpace.port
-            guard TLSPinning.verify(serverTrust: trust, host: host, port: port) else {
+            guard TLSPinning.verify(
+                serverTrust: trust,
+                host: host,
+                port: port,
+                onCertificateMismatch: { [weak self] in self?.markCertificateMismatch() }) else {
+                let message = hasCertificateMismatch
+                    ? "Сертификат телевизора изменился. Сбросьте сохранённое доверие и выполните повторное подключение."
+                    : "Не удалось проверить TLS-сертификат телевизора."
+                continuation?.yield(.error(message))
                 completionHandler(.cancelAuthenticationChallenge, nil)
                 return
             }
