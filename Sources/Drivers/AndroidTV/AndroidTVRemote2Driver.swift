@@ -42,7 +42,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
            KeychainStore.loadPrivateKey(tag: "key.\(certID)") != nil,
            let certData = KeychainStore.getData(account: "cert.\(certID)"),
            let certificate = SecCertificateCreateWithData(nil, certData as CFData),
-           let identity = SelfSignedCertificate.identity(certificate: certificate, privateKeyTag: "key.\\(certID)") {
+           let identity = SelfSignedCertificate.identity(certificate: certificate, privateKeyTag: "key.\(certID)") {
             return (identity, certID)
         }
         let certificateID = UUID().uuidString
@@ -132,7 +132,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
               KeychainStore.loadPrivateKey(tag: "key.\(certID)") != nil,
               let certData = KeychainStore.getData(account: "cert.\(certID)"),
               let certificate = SecCertificateCreateWithData(nil, certData as CFData),
-              let identity = SelfSignedCertificate.identity(certificate: certificate, privateKeyTag: "key.\\(certID)") else {
+              let identity = SelfSignedCertificate.identity(certificate: certificate, privateKeyTag: "key.\(certID)") else {
             emit(.pairingRequired)
             throw DriverError.pairingFailed("Нет сохранённого сертификата — выполните сопряжение")
         }
