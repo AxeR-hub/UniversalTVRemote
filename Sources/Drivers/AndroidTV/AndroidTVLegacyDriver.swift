@@ -62,7 +62,10 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
     }
 
     func pair(pinProvider: @escaping () async throws -> String) async throws {
-        let (identity, certificateID) = try currentIdentity()
+        let (identity, _) = try currentIdentity()
+        await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
+            sink?(credentials)
+        }
         emit(.connecting)
         let socket = TLSSocketConnection(host: device.host, port: 6466, identity: identity)
         socket.start()
@@ -134,10 +137,6 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
         }
         socket.close()
 
-        storedCredentials.certificateID = certificateID
-        await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
-            sink?(credentials)
-        }
         emit(.pairingRequired)
     }
 
