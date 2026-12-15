@@ -249,10 +249,15 @@ private func waitForPairingAck(_ frames: ProtobufMessageStream,
             resumed = true
             lock.unlock()
             guard shouldResume else { return }
+            frames.onMessage = previous
             cont.resume(with: result)
         }
         let timeoutTask = Task {
-            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            do {
+                try await Task.sleep(nanoseconds: 15_000_000_000)
+            } catch {
+                return
+            }
             finish(.failure(DriverError.pairingFailed("Таймаут ожидания ответа ТВ")))
         }
         let previous = frames.onMessage
@@ -261,7 +266,6 @@ private func waitForPairingAck(_ frames: ProtobufMessageStream,
             guard let parsed = AndroidTVMessages.parsePairing(message) else { return }
             if parsed.payloadField == field {
                 timeoutTask.cancel()
-                frames.onMessage = previous
                 finish(.success(parsed))
             }
         }
@@ -280,10 +284,15 @@ private func waitForRemoteAck(_ frames: ProtobufMessageStream,
             resumed = true
             lock.unlock()
             guard shouldResume else { return }
+            frames.onMessage = previous
             cont.resume(with: result)
         }
         let timeoutTask = Task {
-            try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            do {
+                try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            } catch {
+                return
+            }
             finish(.failure(DriverError.connectionFailed("ТВ не подтвердило сеанс пульта")))
         }
         let previous = frames.onMessage
@@ -292,11 +301,9 @@ private func waitForRemoteAck(_ frames: ProtobufMessageStream,
             guard let parsed = AndroidTVMessages.parseRemote(message) else { return }
             if parsed.payloadField == field {
                 timeoutTask.cancel()
-                frames.onMessage = previous
                 finish(.success(()))
             } else if parsed.payloadField == AndroidTVRemoteField.remoteError {
                 timeoutTask.cancel()
-                frames.onMessage = previous
                 finish(.failure(DriverError.badResponse("remote error \(parsed.errorCode ?? -1)")))
             }
         }
