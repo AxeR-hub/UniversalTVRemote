@@ -3,38 +3,52 @@ import Security
 import CryptoKit
 
 enum TLSPinning {
+    private static let systemTrustedMarker = "system-trusted"
+
     /// Accepts normal system-trusted certificates. For private/self-signed TV
     /// certificates, trust is established on first use and pinned by host:port.
-    /// Subsequent connections must present the same leaf certificate fingerprint.
+    /// Subsequent connections must preserve the original trust mode.
     static func verify(serverTrust: SecTrust, host: String, port: Int) -> Bool {
         let account = "tls.pin.\(host.lowercased()).\(port)"
 
-        if let certificate = (SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate])?.first {
-            let certificateData = SecCertificateCopyData(certificate) as Data
-            let fingerprint = SHA256.hash(data: certificateData)
-                .map { String(format: "%02x", $0) }.joined()
-
-            if let pinned = KeychainStore.getString(account: account) {
-                return constantTimeEqual(pinned, fingerprint)
-            }
-
+        guard let certificate = (SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate])?.first else {
             var trustError: CFError?
-            if SecTrustEvaluateWithError(serverTrust, &trustError) {
-                return true
-            }
+            return SecTrustEvaluateWithError(serverTrust, &trustError)
+        }
 
+        let certificateData = SecCertificateCopyData(certificate) as Data
+        let fingerprint = SHA256.hash(data: certificateData)
+            .map { String(format: "%02x", $0) }.joined()
+
+        if let pinned = KeychainStore.getString(account: account) {
+            if pinned == systemTrustedMarker {
+                // The first connection had a publicly/system-trusted chain.
+                // Do not later accept a self-signed certificate as a fallback.
+                var trustError: CFError?
+                return SecTrustEvaluateWithError(serverTrust, &trustError)
+            }
+            return constantTimeEqual(pinned, fingerprint)
+        }
+
+        var trustError: CFError?
+        if SecTrustEvaluateWithError(serverTrust, &trustError) {
             do {
-                try KeychainStore.setString(fingerprint, account: account)
-                tvLog("Pinned first-use TLS certificate for \(host):\(port)", subsystem: "tls")
+                try KeychainStore.setString(systemTrustedMarker, account: account)
                 return true
             } catch {
-                tvLog("Unable to persist TLS certificate pin: \(error.localizedDescription)", subsystem: "tls")
+                tvLog("Unable to persist TLS trust mode: \(error.localizedDescription)", subsystem: "tls")
                 return false
             }
         }
 
-        var trustError: CFError?
-        return SecTrustEvaluateWithError(serverTrust, &trustError)
+        do {
+            try KeychainStore.setString(fingerprint, account: account)
+            tvLog("Pinned first-use TLS certificate for \(host):\(port)", subsystem: "tls")
+            return true
+        } catch {
+            tvLog("Unable to persist TLS certificate pin: \(error.localizedDescription)", subsystem: "tls")
+            return false
+        }
     }
 
     private static func constantTimeEqual(_ lhs: String, _ rhs: String) -> Bool {
