@@ -104,13 +104,13 @@ final class DiscoveryService: ObservableObject {
         let host = normalizedHost(hit.host)
         switch hit.serviceType {
         case "_androidtvremote2._tcp":
-            return TVDevice(name: hit.name, brand: "Android", host: host, port: 6466,
+            return TVDevice(name: hit.name, brand: "Android", host: host, port: hit.port > 0 ? hit.port : 6466,
                             kind: .androidTV2, source: "mDNS")
         case "_androidtvremote._tcp":
-            return TVDevice(name: hit.name, brand: "Android", host: host, port: 6466,
+            return TVDevice(name: hit.name, brand: "Android", host: host, port: hit.port > 0 ? hit.port : 6466,
                             kind: .androidTVLegacy, source: "mDNS")
         case "_lge-remote-control._tcp":
-            return TVDevice(name: hit.name, brand: "LG", host: host, port: 3000,
+            return TVDevice(name: hit.name, brand: "LG", host: host, port: hit.port > 0 ? hit.port : 3000,
                             kind: .webOS, source: "mDNS")
         case "_googlecast._tcp":
             // Google Cast is a different protocol from Android TV Remote v2.
