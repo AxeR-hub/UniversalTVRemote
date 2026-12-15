@@ -10,14 +10,27 @@ enum KeychainStore {
             kSecAttrService as String: service,
             kSecAttrAccount as String: account
         ]
-        SecItemDelete(query as CFDictionary)
+        let updateAttributes: [String: Any] = [kSecValueData as String: data]
+        let updateStatus = SecItemUpdate(query as CFDictionary, updateAttributes as CFDictionary)
+        if updateStatus == errSecSuccess { return }
+        guard updateStatus == errSecItemNotFound else {
+            throw DriverError.connectionFailed("Keychain update error \(updateStatus)")
+        }
+
         var attributes = query
         attributes[kSecValueData as String] = data
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        let status = SecItemAdd(attributes as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            throw DriverError.connectionFailed("Keychain error \(status)")
+        let addStatus = SecItemAdd(attributes as CFDictionary, nil)
+        if addStatus == errSecSuccess { return }
+
+        // Another operation may have inserted the same account between the
+        // update and add calls. Retry as an update rather than deleting data.
+        if addStatus == errSecDuplicateItem {
+            let retryStatus = SecItemUpdate(query as CFDictionary, updateAttributes as CFDictionary)
+            if retryStatus == errSecSuccess { return }
+            throw DriverError.connectionFailed("Keychain update error \(retryStatus)")
         }
+        throw DriverError.connectionFailed("Keychain add error \(addStatus)")
     }
 
     static func getData(account: String) -> Data? {
@@ -33,7 +46,6 @@ enum KeychainStore {
         guard status == errSecSuccess else { return nil }
         return result as? Data
     }
-
 
     static func setString(_ value: String, account: String) throws {
         try setData(Data(value.utf8), account: account)
@@ -65,16 +77,18 @@ enum KeychainStore {
     }
 
     static func savePrivateKey(_ key: SecKey, tag: String) throws {
+        let tagData = Data(tag.utf8)
         let query: [String: Any] = [
             kSecClass as String: kSecClassKey,
-            kSecAttrApplicationTag as String: tag.data(using: .utf8)!,
+            kSecAttrApplicationTag as String: tagData,
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom
         ]
         SecItemDelete(query as CFDictionary)
         let add: [String: Any] = [
             kSecValueRef as String: key,
             kSecClass as String: kSecClassKey,
-            kSecAttrApplicationTag as String: tag.data(using: .utf8)!,
+            kSecAttrApplicationTag as String: tagData,
+            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
         ]
         let status = SecItemAdd(add as CFDictionary, nil)
@@ -86,21 +100,21 @@ enum KeychainStore {
     static func loadPrivateKey(tag: String) -> SecKey? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassKey,
-            kSecAttrApplicationTag as String: tag.data(using: .utf8)!,
+            kSecAttrApplicationTag as String: Data(tag.utf8),
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
             kSecReturnRef as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
-        var result: AnyObject?
+        var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let ref = result else { return nil }
-        return (ref as! SecKey)
+        guard status == errSecSuccess else { return nil }
+        return result as? SecKey
     }
 
     static func deletePrivateKey(tag: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassKey,
-            kSecAttrApplicationTag as String: tag.data(using: .utf8)!
+            kSecAttrApplicationTag as String: Data(tag.utf8)
         ]
         SecItemDelete(query as CFDictionary)
     }
