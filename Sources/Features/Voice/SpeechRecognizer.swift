@@ -23,6 +23,7 @@ final class SpeechRecognizer: ObservableObject {
             statusText = "Нет доступа к микрофону"
             return false
         }
+
         let speechStatus = await withCheckedContinuation { (cont: CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>) in
             SFSpeechRecognizer.requestAuthorization { status in
                 cont.resume(returning: status)
@@ -32,6 +33,7 @@ final class SpeechRecognizer: ObservableObject {
             statusText = "Нет доступа к распознаванию речи"
             return false
         }
+
         let locale = Locale.current
         if locale.identifier.lowercased().hasPrefix("ru") {
             recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ru-RU"))
@@ -42,17 +44,26 @@ final class SpeechRecognizer: ObservableObject {
         if recognizer == nil {
             recognizer = SFSpeechRecognizer()
         }
-        return recognizer != nil
+
+        guard let recognizer, recognizer.isAvailable else {
+            statusText = "Распознавание речи сейчас недоступно"
+            return false
+        }
+        statusText = ""
+        return true
     }
 
     func start() throws {
         stop()
-        try AVAudioSession.sharedInstance().setCategory(.record, mode: .measurement, options: .duckOthers)
-        try AVAudioSession.sharedInstance().setActive(true, options: .notifyOthersOnDeactivation)
-
         guard let recognizer, recognizer.isAvailable else {
+            statusText = "Распознавание речи недоступно"
             throw DriverError.unsupported("распознавание речи недоступно")
         }
+
+        let audioSession = AVAudioSession.sharedInstance()
+        try audioSession.setCategory(.record, mode: .measurement, options: .duckOthers)
+        try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
+
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         self.request = request
@@ -63,7 +74,15 @@ final class SpeechRecognizer: ObservableObject {
             request.append(buffer)
         }
         audioEngine.prepare()
-        try audioEngine.start()
+        do {
+            try audioEngine.start()
+        } catch {
+            inputNode.removeTap(onBus: 0)
+            self.request = nil
+            try? audioSession.setActive(false, options: .notifyOthersOnDeactivation)
+            statusText = "Не удалось включить микрофон: \(error.localizedDescription)"
+            throw error
+        }
 
         isListening = true
         statusText = "Говорите…"
@@ -73,7 +92,11 @@ final class SpeechRecognizer: ObservableObject {
                 if let result {
                     self.transcript = result.bestTranscription.formattedString
                 }
-                if error != nil || (result?.isFinal ?? false) {
+                if let error {
+                    self.statusText = "Ошибка распознавания: \(error.localizedDescription)"
+                    self.stop()
+                } else if result?.isFinal == true {
+                    self.statusText = "Распознавание завершено"
                     self.stop()
                 }
             }
