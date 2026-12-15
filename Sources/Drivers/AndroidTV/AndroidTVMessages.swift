@@ -312,10 +312,10 @@ enum AndroidTVMessages {
                     result.errorCode = Int32(truncatingIfNeeded: value)
                 case (AndroidTVRemoteField.remoteImeBatchEdit, 1):
                     guard subWire == .varint, let value = subReader.readVarint() else { return false }
-                    result.imeCounter = Int32(truncatingIfNeeded: value)
+                    result.imeFieldCounter = Int32(truncatingIfNeeded: value)
                 case (AndroidTVRemoteField.remoteImeBatchEdit, 2):
                     guard subWire == .varint, let value = subReader.readVarint() else { return false }
-                    result.imeFieldCounter = Int32(truncatingIfNeeded: value)
+                    result.imeCounter = Int32(truncatingIfNeeded: value)
                 case (AndroidTVRemoteField.remoteImeKeyInject, 1):
                     guard subWire == .lengthDelimited,
                           let nested = subReader.readLengthDelimited() else { return false }
@@ -324,7 +324,7 @@ enum AndroidTVMessages {
                         guard let (nestedField, nestedWire) = nestedReader.readTag() else { return false }
                         if nestedField == 1, nestedWire == .varint,
                            let value = nestedReader.readVarint() {
-                            result.imeCounter = Int32(truncatingIfNeeded: value)
+                            result.imeFieldCounter = Int32(truncatingIfNeeded: value)
                         } else if !nestedReader.skip(wire: nestedWire) {
                             return false
                         }
@@ -339,7 +339,7 @@ enum AndroidTVMessages {
                         if nestedWire == .varint, let value = nestedReader.readVarint() {
                             switch nestedField {
                             case 1:
-                                result.imeFieldCounter = Int32(truncatingIfNeeded: value)
+                                result.imeCounter = Int32(truncatingIfNeeded: value)
                             case 3:
                                 result.selectionStart = Int32(truncatingIfNeeded: value)
                             case 4:
