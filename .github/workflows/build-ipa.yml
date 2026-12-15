@@ -32,6 +32,7 @@ jobs:
           test -n "$XCODEGEN_BIN"
           install "$XCODEGEN_BIN" "$HOME/.local/bin/xcodegen"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
           xcodegen --version
 
       - name: Generate Xcode project
