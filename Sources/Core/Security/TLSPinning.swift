@@ -28,7 +28,6 @@ enum TLSPinning {
                 // Do not later accept a self-signed certificate as a fallback.
                 var trustError: CFError?
                 let trusted = SecTrustEvaluateWithError(serverTrust, &trustError)
-                if !trusted { onCertificateMismatch?() }
                 return trusted
             }
             let matches = constantTimeEqual(pinned, fingerprint)
