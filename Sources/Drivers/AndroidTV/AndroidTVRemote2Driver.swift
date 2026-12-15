@@ -241,6 +241,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 private func waitForPairingAck(_ frames: ProtobufMessageStream,
                                field: Int) async throws -> AndroidTVMessages.PairingMessage {
     try await withCheckedThrowingContinuation { (cont: CheckedContinuation<AndroidTVMessages.PairingMessage, Error>) in
+        let previous = frames.onMessage
         let lock = NSLock()
         var resumed = false
         func finish(_ result: Result<AndroidTVMessages.PairingMessage, Error>) {
@@ -260,7 +261,6 @@ private func waitForPairingAck(_ frames: ProtobufMessageStream,
             }
             finish(.failure(DriverError.pairingFailed("Таймаут ожидания ответа ТВ")))
         }
-        let previous = frames.onMessage
         frames.onMessage = { message in
             previous?(message)
             guard let parsed = AndroidTVMessages.parsePairing(message) else { return }
@@ -276,6 +276,7 @@ private func waitForRemoteAck(_ frames: ProtobufMessageStream,
                               field: Int,
                               timeout: Double) async throws {
     try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+        let previous = frames.onMessage
         let lock = NSLock()
         var resumed = false
         func finish(_ result: Result<Void, Error>) {
@@ -295,7 +296,6 @@ private func waitForRemoteAck(_ frames: ProtobufMessageStream,
             }
             finish(.failure(DriverError.connectionFailed("ТВ не подтвердило сеанс пульта")))
         }
-        let previous = frames.onMessage
         frames.onMessage = { message in
             previous?(message)
             guard let parsed = AndroidTVMessages.parseRemote(message) else { return }
