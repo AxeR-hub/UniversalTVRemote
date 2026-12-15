@@ -7,10 +7,10 @@ final class ProtobufMessageStreamTests: XCTestCase {
         var received: [[UInt8]] = []
         stream.onMessage = { received.append($0) }
 
-        stream.append(Data([0x00, 0x00]))
+        stream.append(Data([0x02]))
         XCTAssertTrue(received.isEmpty)
 
-        stream.append(Data([0x00, 0x02, 0x08]))
+        stream.append(Data([0x08]))
         XCTAssertTrue(received.isEmpty)
 
         stream.append(Data([0x01]))
@@ -19,7 +19,7 @@ final class ProtobufMessageStreamTests: XCTestCase {
 
     func testMessageArrivingBeforeHandlerRegistrationIsBuffered() {
         let stream = ProtobufMessageStream()
-        stream.append(Data([0x00, 0x00, 0x00, 0x02, 0x08, 0x01]))
+        stream.append(Data([0x02, 0x08, 0x01]))
 
         var received: [[UInt8]] = []
         stream.onMessage = { received.append($0) }
@@ -33,8 +33,8 @@ final class ProtobufMessageStreamTests: XCTestCase {
         stream.onMessage = { received.append($0) }
 
         stream.append(Data([
-            0x00, 0x00, 0x00, 0x02, 0x08, 0x01,
-            0x00, 0x00, 0x00, 0x02, 0x08, 0x02
+            0x02, 0x08, 0x01,
+            0x02, 0x08, 0x02
         ]))
 
         XCTAssertEqual(received, [[0x08, 0x01], [0x08, 0x02]])
@@ -46,8 +46,8 @@ final class ProtobufMessageStreamTests: XCTestCase {
         stream.onMessage = { received.append($0) }
 
         stream.append(Data([
-            0x00, 0x00, 0x00, 0x01, 0x00, // invalid protobuf tag: field zero
-            0x00, 0x00, 0x00, 0x02, 0x08, 0x01
+            0x01, 0x00, // invalid protobuf tag: field zero
+            0x02, 0x08, 0x01
         ]))
 
         XCTAssertEqual(received, [[0x08, 0x01]])
@@ -59,8 +59,8 @@ final class ProtobufMessageStreamTests: XCTestCase {
         stream.onMessage = { received.append($0) }
 
         // 1,000,001 bytes exceeds the configured one-megabyte frame limit.
-        stream.append(Data([0x00, 0x0F, 0x42, 0x41]))
-        stream.append(Data([0x00, 0x00, 0x00, 0x02, 0x08, 0x01]))
+        stream.append(Data([0xC1, 0x84, 0x3D]))
+        stream.append(Data([0x02, 0x08, 0x01]))
 
         XCTAssertEqual(received, [[0x08, 0x01]])
     }
