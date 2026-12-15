@@ -163,9 +163,9 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
                 "Position": [
                     "x": Int(position.x),
                     "y": Int(position.y),
-                    "Time": Int(Date().timeIntervalSince1970 * 1000)
+                    "Time": String(Int(Date().timeIntervalSince1970 * 1000))
                 ],
-                "TypeOfRemote": "TouchRemote"
+                "TypeOfRemote": "ProcessMouseDevice"
             ]
         ]))
     }
@@ -175,8 +175,8 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
         try await channel.send(text: Self.json([
             "method": "ms.remote.control",
             "params": [
-                "Cmd": "Click",
-                "TypeOfRemote": "TouchMouseRemote"
+                "Cmd": "LeftClick",
+                "TypeOfRemote": "ProcessMouseDevice"
             ]
         ]))
     }
