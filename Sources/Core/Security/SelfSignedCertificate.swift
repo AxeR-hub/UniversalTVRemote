@@ -55,17 +55,29 @@ enum SelfSignedCertificate {
         let addStatus = SecItemAdd(addCertificate as CFDictionary, nil)
         guard addStatus == errSecSuccess || addStatus == errSecDuplicateItem else { return nil }
 
-        // Ask Security.framework to resolve the identity from the exact
-        // certificate and its matching private key. A raw SecItemCopyMatching
-        // query for kSecClassIdentity is not reliable across iOS Keychain
-        // implementations (notably the Simulator), even when both items exist.
-        var resolvedIdentity: SecIdentity?
-        let status = SecIdentityCreateWithCertificate(nil, certificate, &resolvedIdentity)
-        guard status == errSecSuccess else {
+        guard let issuer = SecCertificateCopyNormalizedIssuerSequence(certificate),
+              let serialNumber = SecCertificateCopySerialNumberData(certificate, nil) else {
+            tvLog("Unable to read certificate issuer/serial for identity lookup", subsystem: "security")
+            return nil
+        }
+
+        // iOS exposes identities through the Keychain query API. An identity
+        // exists when the certificate public-key hash matches the private
+        // key's application label.
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassIdentity,
+            kSecAttrIssuer as String: issuer,
+            kSecAttrSerialNumber as String: serialNumber,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+            kSecReturnRef as String: true
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let identity = result as? SecIdentity else {
             tvLog("Unable to resolve certificate identity (OSStatus \(status))", subsystem: "security")
             return nil
         }
-        return resolvedIdentity
+        return identity
     }
 
     static func certificateData(privateKey: SecKey, commonName: String) throws -> Data {
