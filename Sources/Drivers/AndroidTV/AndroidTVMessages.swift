@@ -201,16 +201,22 @@ enum AndroidTVMessages {
         return Data(Protobuf.message(field: AndroidTVRemoteField.remoteKeyInject, payload))
     }
 
-    static func remoteImeBatchEdit(_ text: String, imeCounter: Int32 = 0, fieldCounter: Int32 = 0) -> Data {
-        // Android's IME protocol measures cursor offsets in UTF-16 code units,
-        // not Swift grapheme clusters (important for emoji and composed text).
-        let utf16Length = Int32(text.utf16.count)
-        let textObject = Protobuf.int32(field: 1, utf16Length)
-            + Protobuf.int32(field: 2, utf16Length)
+    static func remoteImeBatchEdit(
+        _ text: String,
+        imeCounter: Int32 = 0,
+        fieldCounter: Int32 = 0,
+        selectionStart: Int32 = 0,
+        selectionEnd: Int32 = 0
+    ) -> Data {
+        // Android Remote v2 wire order: field id first, text counter second.
+        // The selection is the range reported by the TV for the focused editor.
+        // Offsets are UTF-16 code units, matching Android's Editable API.
+        let textObject = Protobuf.int32(field: 1, selectionStart)
+            + Protobuf.int32(field: 2, selectionEnd)
             + Protobuf.string(field: 3, text)
         let editInfo = Protobuf.int32(field: 1, 1) + Protobuf.message(field: 2, textObject)
-        let batch = Protobuf.int32(field: 1, imeCounter)
-            + Protobuf.int32(field: 2, fieldCounter)
+        let batch = Protobuf.int32(field: 1, fieldCounter)
+            + Protobuf.int32(field: 2, imeCounter)
             + Protobuf.message(field: 3, editInfo)
         return Data(Protobuf.message(field: AndroidTVRemoteField.remoteImeBatchEdit, batch))
     }
@@ -278,6 +284,8 @@ enum AndroidTVMessages {
         var errorCode: Int32?
         var imeCounter: Int32?
         var imeFieldCounter: Int32?
+        var selectionStart: Int32?
+        var selectionEnd: Int32?
     }
 
     static func parseRemote(_ bytes: [UInt8]) -> RemoteMessage? {
@@ -328,9 +336,17 @@ enum AndroidTVMessages {
                     var nestedReader = Protobuf.Reader(nested)
                     while !nestedReader.isAtEnd {
                         guard let (nestedField, nestedWire) = nestedReader.readTag() else { return false }
-                        if nestedField == 1, nestedWire == .varint,
-                           let value = nestedReader.readVarint() {
-                            result.imeFieldCounter = Int32(truncatingIfNeeded: value)
+                        if nestedWire == .varint, let value = nestedReader.readVarint() {
+                            switch nestedField {
+                            case 1:
+                                result.imeFieldCounter = Int32(truncatingIfNeeded: value)
+                            case 3:
+                                result.selectionStart = Int32(truncatingIfNeeded: value)
+                            case 4:
+                                result.selectionEnd = Int32(truncatingIfNeeded: value)
+                            default:
+                                break
+                            }
                         } else if !nestedReader.skip(wire: nestedWire) {
                             return false
                         }
