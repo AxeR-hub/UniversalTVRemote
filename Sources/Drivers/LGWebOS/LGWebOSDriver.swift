@@ -342,6 +342,10 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
         try await sendButton("POWER")
     }
 
+    func openSettings() async throws {
+        try await sendButton("MENU")
+    }
+
     func launchApp(_ shortcut: AppShortcut) async throws {
         try await request(uri: "ssap://system.launcher/open", payload: ["id": shortcut.webOSAppID])
     }
