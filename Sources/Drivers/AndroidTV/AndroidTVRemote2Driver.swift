@@ -128,6 +128,8 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func connect() async throws {
+        // Tear down any stale TLS session before negotiating a fresh Remote v2 session.
+        await disconnect()
         guard let certID = storedCredentials.certificateID,
               KeychainStore.loadPrivateKey(tag: "key.\(certID)") != nil,
               let certData = KeychainStore.getData(account: "cert.\(certID)"),
