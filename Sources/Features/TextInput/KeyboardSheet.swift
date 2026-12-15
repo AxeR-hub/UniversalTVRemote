@@ -45,7 +45,11 @@ struct PairingPromptView: View {
                 .font(.footnote)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
-            Button("Подтвердил(а) на ТВ — продолжить") {
+            Text("Оставьте приложение открытым и убедитесь, что iPhone и телевизор подключены к одной локальной сети. Запрос разрешения может появиться не сразу; ожидание ограничено 30 секундами.")
+                .font(.caption2)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Button("Я разрешил подключение — повторить") {
                 onRetry()
             }
             .buttonStyle(.borderedProminent)
