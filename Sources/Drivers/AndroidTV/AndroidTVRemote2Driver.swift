@@ -268,6 +268,14 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         try await press(.power)
     }
 
+    func openSettings() async throws {
+        try await sendRaw(AndroidTVMessages.remoteAppLinkLaunchRequest(appLink: "com.android.tv.settings"))
+    }
+
+    func openQuickSettings() async throws {
+        try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.settings))
+    }
+
     private func sendRaw(_ data: Data) async throws {
         guard connected, let socket else {
             tvLog("Command rejected: connected=\(connected), socketPresent=\(self.socket != nil)", subsystem: "androidtv2")
