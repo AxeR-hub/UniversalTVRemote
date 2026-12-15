@@ -59,25 +59,33 @@ final class SSDPScanner: @unchecked Sendable {
     }
 
     private static func waitReady(_ connection: NWConnection) async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-                    connection.stateUpdateHandler = { state in
-                        switch state {
-                        case .ready, .failed, .cancelled:
-                            cont.resume()
-                        default:
-                            break
-                        }
-                    }
-                    connection.start(queue: DispatchQueue(label: "tvremote.ssdp"))
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let lock = NSLock()
+            var finished = false
+
+            func finish() {
+                lock.lock()
+                let shouldResume = !finished
+                finished = true
+                lock.unlock()
+                if shouldResume { continuation.resume() }
+            }
+
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready, .failed, .cancelled:
+                    finish()
+                default:
+                    break
                 }
             }
-            group.addTask {
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            connection.start(queue: DispatchQueue(label: "tvremote.ssdp"))
+
+            // Network.framework is expected to publish a terminal/ready state,
+            // but never let multicast setup suspend discovery indefinitely.
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+                finish()
             }
-            _ = await group.next()
-            group.cancelAll()
         }
     }
 
