@@ -60,7 +60,8 @@ enum SelfSignedCertificate {
         var tbs: [UInt8] = []
         tbs.append(contentsOf: DER.contextSpecific(0, content: DER.integer(2)))
         tbs.append(contentsOf: DER.integer(serial))
-        tbs.append(contentsOf: DER.algorithmIdentifier(oid: [42, 134, 72, 206, 61, 3, 2], nullParams: false))
+        // ecdsa-with-SHA256: 1.2.840.10045.4.3.2
+        tbs.append(contentsOf: DER.algorithmIdentifier(oid: [42, 134, 72, 206, 61, 4, 3, 2], nullParams: false))
         tbs.append(contentsOf: DER.sequence(content: DER.name(commonName: commonName)))
         tbs.append(contentsOf: DER.sequence(content: DER.name(commonName: commonName)))
         tbs.append(contentsOf: DER.sequence(content: DER.utcTime(now) + DER.utcTime(notAfter)))
@@ -77,7 +78,9 @@ enum SelfSignedCertificate {
             &signatureError) as Data? else {
             throw CertificateError.signingFailed
         }
-        let derSignature = try ecdsaDERSignature(raw: [UInt8](signature))
+        // SecKeyCreateSignature with X9.62 returns an ASN.1 DER ECDSA signature already.
+        // Do not reinterpret it as raw r||s or wrap it a second time.
+        let derSignature = [UInt8](signature)
 
         let algorithm = DER.sequence(content: DER.oid([42, 134, 72, 206, 61, 4, 3, 2]))
         let certificate = DER.sequence(content: [UInt8](Data(tbs)) + algorithm + DER.bitString(content: [0] + derSignature))
@@ -90,13 +93,6 @@ enum SelfSignedCertificate {
             throw CertificateError.signingFailed
         }
         return [UInt8](data)
-    }
-
-    private static func ecdsaDERSignature(raw: [UInt8]) throws -> [UInt8] {
-        let half = raw.count / 2
-        let r = DER.unsignedInteger(bytes: Array(raw[0..<half]))
-        let s = DER.unsignedInteger(bytes: Array(raw[half...]))
-        return DER.sequence(content: r + s)
     }
 }
 
@@ -170,21 +166,9 @@ enum DER {
         return tlv(0x02, bytes)
     }
 
-    static func oid(_ components: [UInt8]) -> [UInt8] {
-        var content: [UInt8] = [UInt8(components[0] * 40 + components[1])]
-        for component in components.dropFirst(2) {
-            encodeBase128(component, into: &content)
-        }
-        return tlv(0x06, content)
-    }
-
-    private static func encodeBase128(_ value: UInt8, into out: inout [UInt8]) {
-        if value < 0x80 {
-            out.append(value)
-            return
-        }
-        out.append(0x80 | (value >> 7))
-        out.append(value & 0x7F)
+    // Callers pass the already base-128 encoded OID content octets (not OID arcs).
+    static func oid(_ encodedContent: [UInt8]) -> [UInt8] {
+        tlv(0x06, encodedContent)
     }
 
     static func utf8String(_ value: String) -> [UInt8] {
