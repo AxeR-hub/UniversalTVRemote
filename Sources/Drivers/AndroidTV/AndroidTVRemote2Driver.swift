@@ -75,6 +75,13 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         emit(.connecting)
         let socket = TLSSocketConnection(host: device.host, port: 6467, identity: identity)
         let frames = ProtobufMessageStream()
+        // Keep a permanent observer before the handshake waiters are installed.
+        // IME focus/counter notifications can arrive as soon as IME is enabled,
+        // including before RemoteStart; waitForRemoteMessage forwards to this
+        // observer so those notifications are never discarded.
+        frames.onMessage = { [weak self] bytes in
+            self?.handleRemoteMessage(bytes)
+        }
         socket.start()
         startReader(socket: socket, frames: frames)
 
@@ -182,26 +189,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             connected = true
             emit(.connected)
             tvLog("Remote v2 session is active", subsystem: "androidtv2")
-            frames.onMessage = { [weak self] bytes in
-                guard let self, let message = AndroidTVMessages.parseRemote(bytes) else { return }
-                if let counter = message.imeCounter { self.imeCounter = counter }
-                if let fieldCounter = message.imeFieldCounter { self.imeFieldCounter = fieldCounter }
-                if let start = message.selectionStart { self.imeSelectionStart = start }
-                if let end = message.selectionEnd { self.imeSelectionEnd = end }
-                if message.payloadField == AndroidTVRemoteField.remoteImeKeyInject ||
-                   message.payloadField == AndroidTVRemoteField.remoteImeShowRequest {
-                    tvLog(
-                        "IME focus: field=\(self.imeFieldCounter), textCounter=\(self.imeCounter), selection=\(self.imeSelectionStart)...\(self.imeSelectionEnd)",
-                        subsystem: "androidtv2"
-                    )
-                }
-                if message.payloadField == AndroidTVRemoteField.remotePingRequest,
-                   let value = message.pingValue {
-                    Task {
-                        try? await self.sendRaw(AndroidTVMessages.remotePingResponse(value: value))
-                    }
-                }
-            }
+
         } catch {
             tvLog("Remote v2 handshake failed: \(error.localizedDescription)", subsystem: "androidtv2")
             connected = false
@@ -210,6 +198,28 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             self.socket = nil
             emit(.disconnected)
             throw error
+        }
+    }
+
+    private func handleRemoteMessage(_ bytes: [UInt8]) {
+        guard let message = AndroidTVMessages.parseRemote(bytes) else { return }
+        if let counter = message.imeCounter { imeCounter = counter }
+        if let fieldCounter = message.imeFieldCounter { imeFieldCounter = fieldCounter }
+        if let start = message.selectionStart { imeSelectionStart = start }
+        if let end = message.selectionEnd { imeSelectionEnd = end }
+
+        if message.payloadField == AndroidTVRemoteField.remoteImeKeyInject ||
+           message.payloadField == AndroidTVRemoteField.remoteImeShowRequest {
+            tvLog(
+                "IME focus: field=\(imeFieldCounter), textCounter=\(imeCounter), selection=\(imeSelectionStart)...\(imeSelectionEnd)",
+                subsystem: "androidtv2"
+            )
+        }
+        if message.payloadField == AndroidTVRemoteField.remotePingRequest,
+           let value = message.pingValue {
+            Task {
+                try? await sendRaw(AndroidTVMessages.remotePingResponse(value: value))
+            }
         }
     }
 
