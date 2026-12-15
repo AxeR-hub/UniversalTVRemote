@@ -58,91 +58,59 @@ enum SelfSignedCertificate {
     /// pairs its public-key hash with the tagged private key.
     static func identity(certificate: SecCertificate,
                          privateKeyTag: String) throws -> SecIdentity {
-        let label = "UniversalTVRemote.\(privateKeyTag)"
+        let label = "UniversalTVRemote.\\(privateKeyTag)"
         let addCertificate: [String: Any] = [
             kSecClass as String: kSecClassCertificate,
             kSecValueRef as String: certificate,
-            kSecAttrLabel as String: label
+            kSecAttrLabel as String: label,
+            kSecUseDataProtectionKeychain as String: true
         ]
         let addStatus = SecItemAdd(addCertificate as CFDictionary, nil)
         guard addStatus == errSecSuccess || addStatus == errSecDuplicateItem else {
-            throw CertificateError.identityCreationFailed("добавление сертификата в Keychain: OSStatus \(addStatus)")
+            throw CertificateError.identityCreationFailed("добавление сертификата в Keychain: OSStatus \\(addStatus)")
         }
 
-        guard let privateKey = KeychainStore.loadPrivateKey(tag: privateKeyTag) else {
-            throw CertificateError.identityCreationFailed("закрытый ключ с тегом \(privateKeyTag) не найден в Keychain")
-        }
-        guard let keyAttributes = SecKeyCopyAttributes(privateKey) as? [String: Any] else {
-            throw CertificateError.identityCreationFailed("SecKeyCopyAttributes не вернул атрибуты закрытого ключа")
-        }
-        guard let applicationLabel = keyAttributes[kSecAttrApplicationLabel as String] as? Data else {
-            throw CertificateError.identityCreationFailed("у закрытого ключа отсутствует kSecAttrApplicationLabel")
+        guard let privateKey = KeychainStore.loadPrivateKey(tag: privateKeyTag),
+              let keyAttributes = SecKeyCopyAttributes(privateKey) as? [String: Any],
+              let applicationLabel = keyAttributes[kSecAttrApplicationLabel as String] as? Data else {
+            throw CertificateError.identityCreationFailed("не удалось прочитать закрытый RSA-ключ или его application label")
         }
 
         let certificateQuery: [String: Any] = [
             kSecClass as String: kSecClassCertificate,
             kSecAttrLabel as String: label,
             kSecReturnAttributes as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
+            kSecMatchLimit as String: kSecMatchLimitOne,
+            kSecUseDataProtectionKeychain as String: true
         ]
         var certificateResult: CFTypeRef?
         let certificateStatus = SecItemCopyMatching(certificateQuery as CFDictionary, &certificateResult)
-        guard certificateStatus == errSecSuccess else {
-            throw CertificateError.identityCreationFailed("чтение атрибутов сертификата: OSStatus \(certificateStatus)")
-        }
-        guard let certificateAttributes = certificateResult as? [String: Any] else {
-            throw CertificateError.identityCreationFailed("Keychain вернул неверный формат атрибутов сертификата")
-        }
-        guard let issuer = certificateAttributes[kSecAttrIssuer as String] as? Data,
-              let serialNumber = certificateAttributes[kSecAttrSerialNumber as String] as? Data else {
-            throw CertificateError.identityCreationFailed("в Keychain-сертификате отсутствуют issuer/serialNumber")
-        }
-        guard let publicKeyHash = certificateAttributes[kSecAttrPublicKeyHash as String] as? Data else {
-            throw CertificateError.identityCreationFailed("Keychain не вернул kSecAttrPublicKeyHash сертификата")
+        guard certificateStatus == errSecSuccess,
+              let certificateAttributes = certificateResult as? [String: Any],
+              let issuer = certificateAttributes[kSecAttrIssuer as String] as? Data,
+              let serialNumber = certificateAttributes[kSecAttrSerialNumber as String] as? Data,
+              let publicKeyHash = certificateAttributes[kSecAttrPublicKeyHash as String] as? Data else {
+            throw CertificateError.identityCreationFailed("не удалось получить атрибуты сертификата: OSStatus \\(certificateStatus)")
         }
         guard publicKeyHash == applicationLabel else {
-            throw CertificateError.identityCreationFailed("хэш открытого ключа сертификата не совпадает с application label закрытого ключа")
+            throw CertificateError.identityCreationFailed("хэш сертификата не совпадает с application label закрытого ключа")
         }
 
-        let labelQuery: [String: Any] = [
-            kSecClass as String: kSecClassIdentity,
-            kSecAttrLabel as String: label,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-            kSecReturnRef as String: true
-        ]
-        var identityResult: CFTypeRef?
-        let labelStatus = SecItemCopyMatching(labelQuery as CFDictionary, &identityResult)
-        if labelStatus == errSecSuccess, let identityResult {
-            return identityResult as! SecIdentity
-        }
-
-        let persistentQuery: [String: Any] = [
-            kSecClass as String: kSecClassIdentity,
-            kSecAttrIssuer as String: issuer,
-            kSecAttrSerialNumber as String: serialNumber,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-            kSecReturnPersistentRef as String: true
-        ]
-        var persistentResult: CFTypeRef?
-        let persistentStatus = SecItemCopyMatching(persistentQuery as CFDictionary, &persistentResult)
-        guard persistentStatus == errSecSuccess else {
-            throw CertificateError.identityCreationFailed("поиск persistent identity: label OSStatus \(labelStatus), persistent OSStatus \(persistentStatus)")
-        }
-
+        // iOS stores keys and certificates in the Data Protection Keychain.
+        // Identity lookup must target the same keychain so Security can pair
+        // the certificate public-key hash with the private-key application label.
         let identityQuery: [String: Any] = [
             kSecClass as String: kSecClassIdentity,
             kSecAttrIssuer as String: issuer,
             kSecAttrSerialNumber as String: serialNumber,
             kSecMatchLimit as String: kSecMatchLimitOne,
-            kSecReturnRef as String: true
+            kSecReturnRef as String: true,
+            kSecUseDataProtectionKeychain as String: true
         ]
         var result: CFTypeRef?
         let status = SecItemCopyMatching(identityQuery as CFDictionary, &result)
-        guard status == errSecSuccess else {
-            throw CertificateError.identityCreationFailed("получение SecIdentity: OSStatus \(status)")
-        }
-        guard let result else {
-            throw CertificateError.identityCreationFailed("Keychain вернул пустую ссылку SecIdentity")
+        guard status == errSecSuccess, let result else {
+            throw CertificateError.identityCreationFailed("получение SecIdentity из Data Protection Keychain: OSStatus \\(status)")
         }
         return result as! SecIdentity
     }
