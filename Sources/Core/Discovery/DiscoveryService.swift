@@ -10,7 +10,12 @@ final class DiscoveryService: ObservableObject {
     private let probe = SubnetProbe()
 
     func scan() async {
+        // A second scan would reset the shared mDNS browser while the first scan
+        // is still collecting results. Keep the discovery pipeline single-flight.
+        guard !isScanning else { return }
         isScanning = true
+        defer { isScanning = false }
+
         foundDevices = []
         tvLog("Discovery started", subsystem: "discovery")
 
@@ -18,6 +23,7 @@ final class DiscoveryService: ObservableObject {
         async let ssdpHits = ssdp.scan(timeout: 6)
         async let probeHits = probe.scan(timeout: 9)
         let (mdnsResults, ssdpResults, probeResults) = await (mdnsHits, ssdpHits, probeHits)
+        guard !Task.isCancelled else { return }
 
         var descriptions: [String: UPnPDescriptionParser] = [:]
         for hit in ssdpResults {
@@ -48,7 +54,6 @@ final class DiscoveryService: ObservableObject {
 
         let unique = Self.deduplicate(devices)
         foundDevices = unique
-        isScanning = false
         tvLog("Discovery finished: \(unique.count) devices", subsystem: "discovery")
     }
 
