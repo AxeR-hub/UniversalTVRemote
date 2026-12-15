@@ -60,18 +60,37 @@ enum SelfSignedCertificate {
             return nil
         }
 
-        // iOS exposes identities through the Keychain query API. An identity
-        // exists when the certificate public-key hash matches the private
-        // key's application label.
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassIdentity,
+        // Identity items are formed by matching the certificate's public-key
+        // hash to the private key's application label. Resolve that hash from
+        // the stored certificate instead of relying on issuer/serial matching
+        // to locate the associated private key.
+        let certificateQuery: [String: Any] = [
+            kSecClass as String: kSecClassCertificate,
             kSecAttrIssuer as String: issuer,
             kSecAttrSerialNumber as String: serialNumber,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+            kSecReturnAttributes as String: true
+        ]
+        var certificateAttributesResult: CFTypeRef?
+        let certificateStatus = SecItemCopyMatching(
+            certificateQuery as CFDictionary,
+            &certificateAttributesResult
+        )
+        guard certificateStatus == errSecSuccess,
+              let certificateAttributes = certificateAttributesResult as? [String: Any],
+              let publicKeyHash = certificateAttributes[kSecAttrPublicKeyHash as String] as? Data else {
+            tvLog("Unable to read certificate public-key hash (OSStatus \(certificateStatus))", subsystem: "security")
+            return nil
+        }
+
+        let identityQuery: [String: Any] = [
+            kSecClass as String: kSecClassIdentity,
+            kSecAttrPublicKeyHash as String: publicKeyHash,
             kSecMatchLimit as String: kSecMatchLimitOne,
             kSecReturnRef as String: true
         ]
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = SecItemCopyMatching(identityQuery as CFDictionary, &result)
         guard status == errSecSuccess, let result else {
             tvLog("Unable to resolve certificate identity (OSStatus \(status))", subsystem: "security")
             return nil
