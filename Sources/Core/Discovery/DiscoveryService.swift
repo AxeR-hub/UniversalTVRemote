@@ -87,13 +87,9 @@ final class DiscoveryService: ObservableObject {
             return TVDevice(name: name, brand: "Samsung", model: description.modelName,
                             host: host, port: 8001, kind: .tizen, source: "SSDP")
         }
-        if manufacturer.contains("sony") || manufacturer.contains("philips")
-            || manufacturer.contains("tcl") || manufacturer.contains("thomson")
-            || manufacturer.contains("xiaomi") || manufacturer.contains("android")
-            || manufacturer.contains("toshiba") || manufacturer.contains("hisense") {
-            return TVDevice(name: name, brand: description.manufacturer, model: description.modelName,
-                            host: host, port: 6466, kind: .androidTV2, source: "SSDP")
-        }
+        // Manufacturer names do not prove that Android TV Remote is exposed.
+        // Android/Google TV is classified from its advertised mDNS service or
+        // an open Remote protocol port in SubnetProbe, not from DLNA metadata.
         if description.renderingControlControlURL != nil || description.avTransportControlURL != nil {
             let port = url.port ?? 49152
             return TVDevice(name: name, brand: description.manufacturer, model: description.modelName,
