@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PinInputView: View {
+    let kind: DriverKind
     var onSubmit: (String) -> Void
     var onCancel: () -> Void
     @State private var pin = ""
@@ -10,7 +11,9 @@ struct PinInputView: View {
             Text("Введите код с экрана телевизора")
                 .font(.subheadline)
             TextField("PIN", text: $pin)
-                .keyboardType(.numberPad)
+                .keyboardType(.asciiCapable)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
                 .multilineTextAlignment(.center)
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 160)
@@ -21,13 +24,13 @@ struct PinInputView: View {
                     onSubmit(pin)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!(4...6).contains(pin.count))
+                .disabled(pin.count != kind.pairingCodeLength)
             }
         }
         .padding(.horizontal)
         .onChange(of: pin) { newValue in
-            let digits = String(newValue.filter(\.isNumber).prefix(6))
-            if digits != newValue { pin = digits }
+            let normalized = kind.normalizedPairingCode(newValue)
+            if normalized != newValue { pin = normalized }
         }
     }
 }
