@@ -168,6 +168,20 @@ final class RemoteViewModel: ObservableObject {
             do {
                 try await driver.press(key)
             } catch {
+                // A TV may close an idle Remote v2 session. Re-negotiate once
+                // and retry the user's key rather than leaving the remote unusable.
+                if error.localizedDescription.localizedCaseInsensitiveContains("Нет соединения") {
+                    do {
+                        tvLog("Key command found a stale session; reconnecting once", subsystem: "remote")
+                        try await driver.connect()
+                        try await driver.press(key)
+                        lastAction = key.label
+                        return
+                    } catch {
+                        lastAction = "Не удалось восстановить соединение: \(error.localizedDescription)"
+                        return
+                    }
+                }
                 lastAction = error.localizedDescription
             }
         }
