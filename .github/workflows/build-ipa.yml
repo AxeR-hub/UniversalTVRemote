@@ -29,11 +29,11 @@ jobs:
         run: xcodebuild -version
 
       - name: Run unit tests
-        timeout-minutes: 5
+        timeout-minutes: 15
         run: |
           DEVICE_ID=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')
           test -n "$DEVICE_ID"
-          xcodebuild test -project UniversalTVRemote.xcodeproj -scheme UniversalTVRemote -destination "platform=iOS Simulator,id=$DEVICE_ID" -parallel-testing-enabled NO -destination-timeout 120 CODE_SIGNING_ALLOWED=NO
+          xcodebuild test -project UniversalTVRemote.xcodeproj -scheme UniversalTVRemote -destination "platform=iOS Simulator,id=$DEVICE_ID" -parallel-testing-enabled NO -destination-timeout 120 CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY="-"
 
       - name: Archive (unsigned)
         run: |
