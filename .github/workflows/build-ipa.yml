@@ -49,16 +49,29 @@ jobs:
           mkdir -p build
           DEVICE_ID=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')
           test -n "$DEVICE_ID"
+          DESTINATION="platform=iOS Simulator,id=$DEVICE_ID"
+
+          # Build the app host explicitly before invoking XCTest. This also
+          # makes missing app-target build dependencies fail at this step.
+          xcodebuild build \
+            -project UniversalTVRemote.xcodeproj \
+            -scheme UniversalTVRemote \
+            -target UniversalTVRemote \
+            -configuration Debug \
+            -destination "$DESTINATION" \
+            CODE_SIGNING_ALLOWED=NO
+
+          APP_HOST="$(xcodebuild -project UniversalTVRemote.xcodeproj -scheme UniversalTVRemote -configuration Debug -destination "$DESTINATION" -showBuildSettings | awk -F ' = ' '/^[[:space:]]*BUILT_PRODUCTS_DIR =/ {print $2; exit}')/UniversalTVRemote.app/UniversalTVRemote"
+          test -x "$APP_HOST"
+
           xcodebuild test \
             -project UniversalTVRemote.xcodeproj \
             -scheme UniversalTVRemote \
-            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -destination "$DESTINATION" \
             -parallel-testing-enabled NO \
             -destination-timeout 120 \
             -resultBundlePath build/TestResults.xcresult \
-            CODE_SIGNING_ALLOWED=YES \
-            CODE_SIGNING_REQUIRED=YES \
-            CODE_SIGN_IDENTITY="-"
+            CODE_SIGNING_ALLOWED=NO
 
       - name: Verify release candidate SHA
         if: github.event_name == 'workflow_dispatch'
