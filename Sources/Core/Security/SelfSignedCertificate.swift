@@ -43,8 +43,8 @@ enum SelfSignedCertificate {
             kSecClass as String: kSecClassCertificate,
             kSecValueRef as String: certificate
         ]
-        SecItemDelete(addCertificate as CFDictionary)
-        guard SecItemAdd(addCertificate as CFDictionary, nil) == errSecSuccess else { return nil }
+        let addStatus = SecItemAdd(addCertificate as CFDictionary, nil)
+        guard addStatus == errSecSuccess || addStatus == errSecDuplicateItem else { return nil }
 
         // kSecMatchIssuers expects DER-encoded X.500 issuer names, not
         // the full DER certificate. Passing SecCertificateCopyData here can
