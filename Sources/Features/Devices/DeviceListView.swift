@@ -91,10 +91,10 @@ struct DeviceListView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .onTapGesture {
+        .simultaneousGesture(TapGesture().onEnded {
             store.save(device)
             store.setLastDeviceID(device.id)
-        }
+        })
     }
 }
 
