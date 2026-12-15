@@ -318,7 +318,29 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func launchApp(_ shortcut: AppShortcut) async throws {
-        try await sendRaw(AndroidTVMessages.remoteAppLinkLaunchRequest(appLink: shortcut.androidPackage))
+        if shortcut.id == "settings" {
+            try await openSettings()
+            return
+        }
+        guard let appLink = Self.appLink(for: shortcut) else {
+            throw DriverError.unsupported("для приложения «\(shortcut.name)» не настроена проверенная Android TV ссылка")
+        }
+        try await sendRaw(AndroidTVMessages.remoteAppLinkLaunchRequest(appLink: appLink))
+    }
+
+    // Android TV Remote v2 APP_LINK_LAUNCH_REQUEST accepts a URI, not an
+    // Android package name. Package IDs sent as the URI are rejected by many
+    // current Remote Services builds and can terminate the active session.
+    // Prefer the apps' documented deep links / verified web app links.
+    static func appLink(for shortcut: AppShortcut) -> String? {
+        switch shortcut.id {
+        case "youtube": return "https://www.youtube.com"
+        case "netflix": return "https://www.netflix.com/title"
+        case "prime": return "https://app.primevideo.com"
+        case "spotify": return "spotify://"
+        case "browser": return "https://www.google.com"
+        default: return nil
+        }
     }
 
     func powerToggle() async throws {
