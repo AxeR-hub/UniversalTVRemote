@@ -7,7 +7,6 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 
     private var socket: TLSSocketConnection?
     private var readerTask: Task<Void, Never>?
-    private var keepAliveTask: Task<Void, Never>?
     private var connected = false
     private let clientName: String
 
@@ -144,11 +143,40 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         startReader(socket: socket, frames: frames)
 
         do {
-            try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.remoteStart(deviceName: clientName)))
-            try await waitForRemoteAck(frames, field: AndroidTVRemoteField.remoteStartAck, timeout: 8)
+            let configure = try await waitForRemoteMessage(
+                frames, field: AndroidTVRemoteField.remoteConfigure, timeout: 10)
+            let supported = configure.featureMask ?? 0
+            let requested: Int32 = 1 | 2 | 4 | 32 | 512 // ping, keys, IME, power, app links
+            let activeFeatures = requested & supported
+            guard activeFeatures & 2 != 0 else {
+                throw DriverError.unsupported("Android TV не объявил поддержку команд пульта")
+            }
+
+            try await socket.send(AndroidTVMessages.framed(
+                AndroidTVMessages.remoteConfigureResponse(features: activeFeatures)))
+
+            _ = try await waitForRemoteMessage(
+                frames, field: AndroidTVRemoteField.remoteSetActive, timeout: 10)
+            try await socket.send(AndroidTVMessages.framed(
+                AndroidTVMessages.remoteSetActiveResponse(features: activeFeatures)))
+
+            let started = try await waitForRemoteMessage(
+                frames, field: AndroidTVRemoteField.remoteStart, timeout: 10)
+            guard started.started != false else {
+                throw DriverError.connectionFailed("Android TV не запустил сеанс пульта")
+            }
+
             connected = true
             emit(.connected)
-            try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.remoteSetActive()))
+            frames.onMessage = { [weak self] bytes in
+                guard let self,
+                      let message = AndroidTVMessages.parseRemote(bytes),
+                      message.payloadField == AndroidTVRemoteField.remotePingRequest,
+                      let value = message.pingValue else { return }
+                Task {
+                    try? await self.sendRaw(AndroidTVMessages.remotePingResponse(value: value))
+                }
+            }
         } catch {
             connected = false
             socket.close()
@@ -156,15 +184,6 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             self.socket = nil
             emit(.disconnected)
             throw error
-        }
-
-        let weakSocket = socket
-        keepAliveTask = Task { [weak self] in
-            while let self, self.connected {
-                try? await Task.sleep(nanoseconds: 20_000_000_000)
-                guard self.connected else { return }
-                try? await weakSocket.send(AndroidTVMessages.framed(AndroidTVMessages.remotePing()))
-            }
         }
     }
 
@@ -182,7 +201,6 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
                     tvLog("Socket error: \(message)", subsystem: "androidtv2")
                     if self.connected {
                         self.connected = false
-                        self.keepAliveTask?.cancel()
                         self.emit(.failed(message))
                     }
                     return
@@ -200,7 +218,6 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 
     func disconnect() async {
         connected = false
-        keepAliveTask?.cancel()
         readerTask?.cancel()
         socket?.close()
         socket = nil
@@ -208,19 +225,19 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func press(_ key: RemoteKey) async throws {
-        try await sendRaw(AndroidTVMessages.remoteButtonPress(keyCode: AndroidTVKeyCode.code(for: key)))
+        try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.code(for: key)))
     }
 
     func release(_ key: RemoteKey) async throws {
-        try await sendRaw(AndroidTVMessages.remoteButtonRelease(keyCode: AndroidTVKeyCode.code(for: key)))
+        // Remote v2 uses a single SHORT key-injection message for ordinary taps.
     }
 
     func sendText(_ text: String) async throws {
-        try await sendRaw(AndroidTVMessages.remoteImeBuffer(text))
+        try await sendRaw(AndroidTVMessages.remoteImeBatchEdit(text))
     }
 
     func pressEnter() async throws {
-        try await sendRaw(AndroidTVMessages.remoteImeKeyCode(AndroidTVKeyCode.enter))
+        try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.enter))
     }
 
     func search(_ query: String) async throws {
@@ -232,23 +249,11 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func launchApp(_ shortcut: AppShortcut) async throws {
-        try await sendRaw(AndroidTVMessages.remoteAppLinkLaunchRequest(packageName: shortcut.androidPackage))
+        try await sendRaw(AndroidTVMessages.remoteAppLinkLaunchRequest(appLink: shortcut.androidPackage))
     }
 
     func powerToggle() async throws {
         try await press(.power)
-    }
-
-    func streamVoice(samples: Data) async throws {
-        try await sendRaw(AndroidTVMessages.remoteVoiceBegin(dataLength: Int32(samples.count)))
-        let bytes = [UInt8](samples)
-        var offset = 0
-        while offset < bytes.count {
-            let end = min(offset + 4096, bytes.count)
-            try await sendRaw(AndroidTVMessages.remoteVoicePayload(Array(bytes[offset..<end])))
-            offset = end
-        }
-        try await sendRaw(AndroidTVMessages.remoteVoiceEnd())
     }
 
     private func sendRaw(_ data: Data) async throws {
@@ -294,14 +299,14 @@ private func waitForPairingAck(_ frames: ProtobufMessageStream,
     }
 }
 
-private func waitForRemoteAck(_ frames: ProtobufMessageStream,
-                              field: Int,
-                              timeout: Double) async throws {
-    try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+private func waitForRemoteMessage(_ frames: ProtobufMessageStream,
+                                 field: Int,
+                                 timeout: Double) async throws -> AndroidTVMessages.RemoteMessage {
+    try await withCheckedThrowingContinuation { (cont: CheckedContinuation<AndroidTVMessages.RemoteMessage, Error>) in
         let previous = frames.onMessage
         let lock = NSLock()
         var resumed = false
-        func finish(_ result: Result<Void, Error>) {
+        func finish(_ result: Result<AndroidTVMessages.RemoteMessage, Error>) {
             lock.lock()
             let shouldResume = !resumed
             resumed = true
@@ -316,17 +321,17 @@ private func waitForRemoteAck(_ frames: ProtobufMessageStream,
             } catch {
                 return
             }
-            finish(.failure(DriverError.connectionFailed("ТВ не подтвердило сеанс пульта")))
+            finish(.failure(DriverError.connectionFailed("Тайм-аут ожидания ответа Android TV")))
         }
         frames.onMessage = { message in
             previous?(message)
             guard let parsed = AndroidTVMessages.parseRemote(message) else { return }
-            if parsed.payloadField == field {
+            if parsed.payloadField == AndroidTVRemoteField.remoteError {
                 timeoutTask.cancel()
-                finish(.success(()))
-            } else if parsed.payloadField == AndroidTVRemoteField.remoteError {
+                finish(.failure(DriverError.badResponse("Android TV вернул ошибку")))
+            } else if parsed.payloadField == field {
                 timeoutTask.cancel()
-                finish(.failure(DriverError.badResponse("remote error \(parsed.errorCode ?? -1)")))
+                finish(.success(parsed))
             }
         }
     }
