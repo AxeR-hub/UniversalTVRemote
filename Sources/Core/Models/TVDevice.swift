@@ -44,6 +44,22 @@ enum DriverKind: String, Codable, CaseIterable, Identifiable {
         return String(hexadecimal.prefix(pairingCodeLength))
     }
 
+    var pairingCodeLength: Int {
+        switch self {
+        case .androidTV2: return 6
+        case .androidTVLegacy: return 4
+        case .webOS, .tizen, .dlna: return 0
+        }
+    }
+
+    func normalizedPairingCode(_ value: String) -> String {
+        let hexadecimal = value.uppercased().filter { character in
+            guard let ascii = character.asciiValue else { return false }
+            return (48...57).contains(ascii) || (65...70).contains(ascii)
+        }
+        return String(hexadecimal.prefix(pairingCodeLength))
+    }
+
     var pairingHint: String {
         switch self {
         case .androidTV2:
