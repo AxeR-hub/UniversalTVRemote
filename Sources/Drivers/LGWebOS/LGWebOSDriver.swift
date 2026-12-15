@@ -9,6 +9,10 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     private var pointerChannel: WebSocketChannel?
     private var connected = false
     private var messageID = 0
+    private var responseReaderTask: Task<Void, Never>?
+    private let responseLock = NSLock()
+    private var responseWaiters: [String: CheckedContinuation<[String: Any], Error>] = [:]
+    private var responseCache: [String: Result<[String: Any], DriverError>] = [:]
 
     private let stateLock = NSLock()
     private var stateContinuation: AsyncStream<ConnectionState>.Continuation?
@@ -35,67 +39,134 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     }
 
     private func nextID() -> Int {
+        stateLock.lock()
+        defer { stateLock.unlock() }
         messageID += 1
         return messageID
     }
 
-    private var controlURL: URL? {
-        if let clientKey = storedCredentials.clientKey {
-            return URL(string: "wss://\(device.host):3001?clientKey=\(clientKey)")
-        }
-        return URL(string: "ws://\(device.host):3000")
+    private var secureControlURL: URL? {
+        URL(string: "wss://\(device.host):3001")
+    }
+
+    private var plainControlURL: URL? {
+        URL(string: "ws://\(device.host):3000")
     }
 
     func pair(pinProvider: @escaping () async throws -> String) async throws {
         emit(.connecting)
         _ = try await openRegistered()
+        connected = true
         tvLog("webOS pairing complete", subsystem: "webos")
         emit(.connected)
     }
 
     private func openRegistered() async throws -> String {
-        let url = try requireURL()
-        let channel: WebSocketChannel
-        if let clientKey = storedCredentials.clientKey {
-            channel = try await WebSocketChannel.connect(
-                url: URL(string: "wss://\(device.host):3001")!, acceptSelfSigned: true)
-            try await channel.send(text: Self.json([
-                "type": "register",
-                "payload": [
-                    "client-key": clientKey
-                ]
-            ]))
-        } else {
-            channel = try await WebSocketChannel.connect(url: url, acceptSelfSigned: false)
-            try await channel.send(text: Self.json([
-                "type": "register",
-                "payload": [
-                    "forcePairing": false,
-                    "manifest": [
-                        "manifestVersion": 1,
-                        "signing": "required",
-                        "permissions": [
-                            "LAUNCH", "LAUNCH_WEBAPP", "APP_TO_APP",
-                            "CONTROL_AUDIO", "CONTROL_DISPLAY",
-                            "READ_CURRENT_CHANNEL", "READ_INSTALLED_APPS",
-                            "WRITE_NOTIFICATION_TOAST", "WRITE_SETTINGS", "READ_SETTINGS",
-                            "INPUT_POINTER", "INPUT_MEDIA_PLAYBACK", "INPUT_CONTROL_APPS"
-                        ],
-                        "permissionsPolldr": ["*"]
-                    ]
-                ]
-            ]))
-        }
-        controlChannel = channel
+        let candidates: [(URL, Bool)] = [
+            (secureControlURL!, true),
+            (plainControlURL!, false)
+        ]
+        var lastError: Error = DriverError.connectionFailed("webOS WebSocket недоступен")
 
-        let clientKey = try await registerLoop(channel)
-        if clientKey != storedCredentials.clientKey {
-            storedCredentials.clientKey = clientKey
-            await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
-                sink?(credentials)
+        for (url, secure) in candidates {
+            var candidate: WebSocketChannel?
+            do {
+                let opened = try await WebSocketChannel.connect(url: url, acceptSelfSigned: secure)
+                candidate = opened
+                if let clientKey = storedCredentials.clientKey {
+                    try await opened.send(text: Self.json([
+                        "type": "register",
+                        "payload": ["client-key": clientKey]
+                    ]))
+                } else {
+                    try await opened.send(text: Self.json([
+                        "type": "register",
+                        "payload": [
+                            "forcePairing": false,
+                            "manifest": [
+                                "manifestVersion": 1,
+                                "signing": "required",
+                                "permissions": [
+                                    "LAUNCH", "LAUNCH_WEBAPP", "APP_TO_APP",
+                                    "CONTROL_AUDIO", "CONTROL_DISPLAY",
+                                    "READ_CURRENT_CHANNEL", "READ_INSTALLED_APPS",
+                                    "WRITE_NOTIFICATION_TOAST", "WRITE_SETTINGS", "READ_SETTINGS",
+                                    "INPUT_POINTER", "INPUT_MEDIA_PLAYBACK", "INPUT_CONTROL_APPS"
+                                ],
+                                "permissionsPolldr": ["*"]
+                            ]
+                        ]
+                    ]))
+                }
+
+                controlChannel = opened
+                let clientKey = try await registerLoop(opened)
+                if clientKey != storedCredentials.clientKey {
+                    storedCredentials.clientKey = clientKey
+                    await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
+                        sink?(credentials)
+                    }
+                }
+                startResponseReader(opened)
+                return clientKey
+            } catch {
+                lastError = error
+                candidate?.close()
+                if controlChannel === candidate { controlChannel = nil }
             }
         }
-        return clientKey
+        throw lastError
+    }
+
+    private func startResponseReader(_ channel: WebSocketChannel) {
+        responseReaderTask?.cancel()
+        responseReaderTask = Task { [weak self] in
+            for await event in channel.events {
+                guard let self else { return }
+                switch event {
+                case .text(let text):
+                    guard let data = text.data(using: .utf8),
+                          let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                          let id = object["id"] as? String else { continue }
+                    let payload = object["payload"] as? [String: Any] ?? [:]
+                    if object["type"] as? String == "error" {
+                        self.completeResponse(id: id, result: .failure(
+                            .badResponse(payload["error"] as? String ?? "webOS request error")))
+                    } else {
+                        self.completeResponse(id: id, result: .success(payload))
+                    }
+                case .error(let message):
+                    self.failPendingResponses(DriverError.connectionFailed(message))
+                    return
+                case .closed:
+                    self.failPendingResponses(DriverError.connectionFailed("Канал webOS закрыт"))
+                    return
+                default:
+                    continue
+                }
+            }
+        }
+    }
+
+    private func completeResponse(id: String, result: Result<[String: Any], DriverError>) {
+        responseLock.lock()
+        let waiter = responseWaiters.removeValue(forKey: id)
+        if waiter == nil { responseCache[id] = result }
+        responseLock.unlock()
+        guard let waiter else { return }
+        switch result {
+        case .success(let payload): waiter.resume(returning: payload)
+        case .failure(let error): waiter.resume(throwing: error)
+        }
+    }
+
+    private func failPendingResponses(_ error: DriverError) {
+        responseLock.lock()
+        let waiters = Array(responseWaiters.values)
+        responseWaiters.removeAll()
+        responseCache.removeAll()
+        responseLock.unlock()
+        waiters.forEach { $0.resume(throwing: error) }
     }
 
     private func registerLoop(_ channel: WebSocketChannel) async throws -> String {
@@ -135,23 +206,24 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
 
     func connect() async throws {
         emit(.connecting)
-        _ = try await openRegistered()
-        connected = true
+        if !(connected && controlChannel != nil) {
+            _ = try await openRegistered()
+            connected = true
+        }
         emit(.connected)
-        try await openPointerSocket()
+        do {
+            try await openPointerSocket()
+        } catch {
+            tvLog("Pointer socket setup failed: \\(error.localizedDescription)", subsystem: "webos")
+        }
     }
 
     private func openPointerSocket() async throws {
         guard let channel = controlChannel else { return }
-        let requestID = nextID()
-        try await channel.send(text: Self.json([
-            "type": "request",
-            "id": String(requestID),
-            "uri": "ssap://com.webos.service.networkinput/getPointerInputSocket"
-        ]))
-        let socketPath = try await waitForResponse(channel, id: String(requestID)) { payload in
-            payload["socketPath"] as? String
-        }
+        let response = try await request(
+            uri: "ssap://com.webos.service.networkinput/getPointerInputSocket",
+            payload: [:])
+        let socketPath = response["socketPath"] as? String
         guard let path = socketPath,
               let url = URL(string: path) else {
             tvLog("Pointer socket unavailable", subsystem: "webos")
@@ -162,29 +234,17 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
         tvLog("Pointer socket ready", subsystem: "webos")
     }
 
-    private func waitForResponse<T>(_ channel: WebSocketChannel,
-                                    id: String,
-                                    extractor: @escaping ([String: Any]) -> T?) async throws -> T? {
-        for await event in channel.events {
-            guard case .text(let text) = event else { continue }
-            guard let data = text.data(using: .utf8),
-                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  object["id"] as? String == id else { continue }
-            let payload = object["payload"] as? [String: Any] ?? [:]
-            if object["type"] as? String == "error" {
-                throw DriverError.badResponse(payload["error"] as? String ?? "error")
-            }
-            return extractor(payload)
-        }
-        throw DriverError.connectionFailed("Канал закрыт")
-    }
+
 
     func disconnect() async {
         connected = false
         pointerChannel?.close()
         pointerChannel = nil
+        responseReaderTask?.cancel()
+        responseReaderTask = nil
         controlChannel?.close()
         controlChannel = nil
+        failPendingResponses(DriverError.connectionFailed("Соединение закрыто"))
         emit(.disconnected)
     }
 
@@ -262,14 +322,34 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
         guard connected, let channel = controlChannel else {
             throw DriverError.connectionFailed("Нет соединения")
         }
-        let requestID = nextID()
-        try await channel.send(text: Self.json([
-            "type": "request",
-            "id": String(requestID),
-            "uri": uri,
-            "payload": payload
-        ]))
-        return (try await waitForResponse(channel, id: String(requestID)) { $0 }) ?? [:]
+        let requestID = String(nextID())
+        return try await withCheckedThrowingContinuation { continuation in
+            responseLock.lock()
+            if let cached = responseCache.removeValue(forKey: requestID) {
+                responseLock.unlock()
+                switch cached {
+                case .success(let value): continuation.resume(returning: value)
+                case .failure(let error): continuation.resume(throwing: error)
+                }
+                return
+            }
+            responseWaiters[requestID] = continuation
+            responseLock.unlock()
+
+            Task {
+                do {
+                    try await channel.send(text: Self.json([
+                        "type": "request",
+                        "id": requestID,
+                        "uri": uri,
+                        "payload": payload
+                    ]))
+                } catch {
+                    self.completeResponse(id: requestID, result: .failure(
+                        .connectionFailed(error.localizedDescription)))
+                }
+            }
+        }
     }
 
     private func webOSButtonName(_ key: RemoteKey) -> String {
@@ -296,13 +376,6 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
         case .fastForward: return "FF"
         case .power: return "POWER"
         }
-    }
-
-    private func requireURL() throws -> URL {
-        guard let url = controlURL else {
-            throw DriverError.connectionFailed("Некорректный адрес ТВ")
-        }
-        return url
     }
 
     private static func json(_ object: [String: Any]) -> String {
