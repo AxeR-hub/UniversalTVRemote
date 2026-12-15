@@ -103,6 +103,8 @@ extension TVDeviceDriver {
         try await press(.search)
         try await Task.sleep(nanoseconds: 700_000_000)
         try await sendText(query)
+        try await Task.sleep(nanoseconds: 400_000_000)
+        try await pressEnter()
     }
 }
 
