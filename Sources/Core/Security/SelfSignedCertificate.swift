@@ -162,9 +162,9 @@ enum SelfSignedCertificate {
         // sha256WithRSAEncryption: 1.2.840.113549.1.1.11
         let signatureOID: [UInt8] = [42, 134, 72, 134, 247, 13, 1, 1, 11]
         tbs.append(contentsOf: DER.algorithmIdentifier(oid: signatureOID, nullParams: true))
-        tbs.append(contentsOf: DER.name(commonName: commonName))
-        tbs.append(contentsOf: DER.name(commonName: commonName))
+        tbs.append(contentsOf: DER.name(commonName: commonName)) // issuer
         tbs.append(contentsOf: DER.sequence(content: DER.utcTime(now) + DER.utcTime(notAfter)))
+        tbs.append(contentsOf: DER.name(commonName: commonName)) // subject
         // SubjectPublicKeyInfo for rsaEncryption contains a DER PKCS#1
         // RSAPublicKey structure inside the BIT STRING.
         let rsaEncryptionOID: [UInt8] = [42, 134, 72, 134, 247, 13, 1, 1, 1]
