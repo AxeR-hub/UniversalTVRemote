@@ -180,6 +180,16 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     }
 
     private func registerLoop(_ channel: WebSocketChannel) async throws -> String {
+        let handshakeTimeout = Task {
+            do {
+                try await Task.sleep(nanoseconds: 30_000_000_000)
+            } catch {
+                return
+            }
+            channel.close()
+        }
+        defer { handshakeTimeout.cancel() }
+
         for await event in channel.events {
             guard case .text(let text) = event else {
                 if case .error(let message) = event {
