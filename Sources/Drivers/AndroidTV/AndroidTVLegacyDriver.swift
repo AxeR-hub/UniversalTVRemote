@@ -63,6 +63,15 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
         emit(.connecting)
         let socket = TLSSocketConnection(host: device.host, port: 6466, identity: identity)
         socket.start()
+        let pairingTimeout = Task {
+            do {
+                try await Task.sleep(nanoseconds: 60_000_000_000)
+            } catch {
+                return
+            }
+            socket.close()
+        }
+        defer { pairingTimeout.cancel() }
 
         let received = AsyncStream<AnymoteMessage> { continuation in
             let task = Task {
