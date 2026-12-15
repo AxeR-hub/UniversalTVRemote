@@ -75,7 +75,8 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
         if path.hasPrefix("http") {
             return URL(string: path)
         }
-        return URL(string: base + path)
+        guard let baseURL = URL(string: base) else { return nil }
+        return URL(string: path, relativeTo: baseURL)?.absoluteURL
     }
 
     func disconnect() async {
