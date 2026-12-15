@@ -58,20 +58,48 @@ final class AndroidTVMessagesTests: XCTestCase {
         XCTAssertEqual(values, [3, 6])
     }
 
-    func testImeBatchEditUsesUTF16OffsetsForEmoji() {
-        let text = "😀"
-        let utf16Length = Int32(text.utf16.count)
-        let textObject = Protobuf.int32(field: 1, utf16Length)
-            + Protobuf.int32(field: 2, utf16Length)
+    func testImeBatchEditUsesFocusedFieldAndTextCountersInProtocolOrder() {
+        let text = "Привет"
+        let textObject = Protobuf.int32(field: 1, 2)
+            + Protobuf.int32(field: 2, 5)
             + Protobuf.string(field: 3, text)
         let editInfo = Protobuf.int32(field: 1, 1)
             + Protobuf.message(field: 2, textObject)
-        let batch = Protobuf.int32(field: 1, 0)
-            + Protobuf.int32(field: 2, 0)
+        let batch = Protobuf.int32(field: 1, 17) // field id
+            + Protobuf.int32(field: 2, 23) // text counter
             + Protobuf.message(field: 3, editInfo)
         let expected = Data(Protobuf.message(field: AndroidTVRemoteField.remoteImeBatchEdit, batch))
 
-        XCTAssertEqual(AndroidTVMessages.remoteImeBatchEdit(text), expected)
+        XCTAssertEqual(
+            AndroidTVMessages.remoteImeBatchEdit(
+                text,
+                imeCounter: 23,
+                fieldCounter: 17,
+                selectionStart: 2,
+                selectionEnd: 5
+            ),
+            expected
+        )
+    }
+
+    func testParsesAndroidTVImeFocusCountersAndSelection() {
+        let appInfo = Protobuf.int32(field: 1, 23)
+        let textStatus = Protobuf.int32(field: 1, 17)
+            + Protobuf.string(field: 2, "abc")
+            + Protobuf.int32(field: 3, 2)
+            + Protobuf.int32(field: 4, 3)
+        let imeKeyInject = Protobuf.message(field: 1, appInfo)
+            + Protobuf.message(field: 2, textStatus)
+        let message = [UInt8](Protobuf.message(
+            field: AndroidTVRemoteField.remoteImeKeyInject,
+            imeKeyInject
+        ))
+
+        let parsed = try! XCTUnwrap(AndroidTVMessages.parseRemote(message))
+        XCTAssertEqual(parsed.imeCounter, 23)
+        XCTAssertEqual(parsed.imeFieldCounter, 17)
+        XCTAssertEqual(parsed.selectionStart, 2)
+        XCTAssertEqual(parsed.selectionEnd, 3)
     }
 
     func testRejectsMalformedNestedPairingAcknowledgement() {
