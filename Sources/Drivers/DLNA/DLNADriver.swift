@@ -44,7 +44,9 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
         guard let url = URL(string: descriptionURL) else {
             throw DriverError.connectionFailed("Некорректный URL описания устройства")
         }
-        let (data, response) = try await URLSession.shared.data(from: url)
+        var descriptionRequest = URLRequest(url: url)
+        descriptionRequest.timeoutInterval = 10
+        let (data, response) = try await URLSession.shared.data(for: descriptionRequest)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw DriverError.connectionFailed("Не удалось прочитать описание UPnP")
         }
@@ -163,6 +165,7 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
         </s:Envelope>
         """
         var request = URLRequest(url: url)
+        request.timeoutInterval = 10
         request.httpMethod = "POST"
         request.setValue("text/xml; charset=\"utf-8\"", forHTTPHeaderField: "Content-Type")
         request.setValue("urn:schemas-upnp-org:service:\(service):1#\(action)",
