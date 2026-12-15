@@ -9,11 +9,15 @@ enum CertificateError: Error {
 
 enum SelfSignedCertificate {
     static func createIdentity(commonName: String, keyTag: String) throws -> (identity: SecIdentity, certificateData: Data) {
+        let privateKeyAttributes: [String: Any] = [
+            kSecAttrIsPermanent as String: true,
+            kSecAttrApplicationTag as String: Data(keyTag.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+        ]
         let attributes: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
             kSecAttrKeySizeInBits as String: 256,
-            kSecAttrIsPermanent as String: true,
-            kSecAttrApplicationTag as String: Data(keyTag.utf8)
+            kSecPrivateKeyAttrs as String: privateKeyAttributes
         ]
         var keyError: Unmanaged<CFError>?
         guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &keyError) else {
