@@ -34,19 +34,19 @@ final class SpeechRecognizer: ObservableObject {
             return false
         }
 
-        let locale = Locale.current
-        if locale.identifier.lowercased().hasPrefix("ru") {
-            recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ru-RU"))
-        }
-        if recognizer == nil {
-            recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
-        }
-        if recognizer == nil {
-            recognizer = SFSpeechRecognizer()
+        let preferredLocales = Locale.current.identifier.lowercased().hasPrefix("ru")
+            ? [Locale(identifier: "ru-RU"), Locale(identifier: "en-US"), Locale.current]
+            : [Locale(identifier: "en-US"), Locale.current]
+        recognizer = nil
+        for locale in preferredLocales {
+            if let candidate = SFSpeechRecognizer(locale: locale), candidate.isAvailable {
+                recognizer = candidate
+                break
+            }
         }
 
-        guard let recognizer, recognizer.isAvailable else {
-            statusText = "Распознавание речи сейчас недоступно"
+        guard recognizer != nil else {
+            statusText = "Распознавание речи сейчас недоступно для выбранных языков"
             return false
         }
         statusText = ""
@@ -104,6 +104,9 @@ final class SpeechRecognizer: ObservableObject {
     }
 
     func stop() {
+        if isListening && statusText == "Говорите…" {
+            statusText = "Распознавание остановлено"
+        }
         if audioEngine.isRunning {
             audioEngine.stop()
         }
