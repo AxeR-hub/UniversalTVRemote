@@ -144,9 +144,17 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
                     }
                 case .error(let message):
                     self.failPendingResponses(DriverError.connectionFailed(message))
+                    if self.connected {
+                        self.connected = false
+                        self.emit(.failed(message))
+                    }
                     return
                 case .closed:
                     self.failPendingResponses(DriverError.connectionFailed("Канал webOS закрыт"))
+                    if self.connected {
+                        self.connected = false
+                        self.emit(.disconnected)
+                    }
                     return
                 default:
                     continue
