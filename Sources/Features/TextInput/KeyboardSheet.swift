@@ -37,7 +37,6 @@ struct PinInputView: View {
 
 struct PairingPromptView: View {
     let kind: DriverKind
-    var onRetry: () -> Void
 
     var body: some View {
         VStack(spacing: 8) {
@@ -49,10 +48,10 @@ struct PairingPromptView: View {
                 .font(.caption2)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
-            Button("Я разрешил подключение — повторить") {
-                onRetry()
-            }
-            .buttonStyle(.borderedProminent)
+            Text("Если запрос не появился за 30 секунд, откройте меню устройства и запустите сопряжение повторно.")
+                .font(.caption2)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
         }
         .padding(.horizontal)
     }
