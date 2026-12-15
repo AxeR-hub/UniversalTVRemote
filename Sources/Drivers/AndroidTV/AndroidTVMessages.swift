@@ -202,8 +202,11 @@ enum AndroidTVMessages {
     }
 
     static func remoteImeBatchEdit(_ text: String, imeCounter: Int32 = 0, fieldCounter: Int32 = 0) -> Data {
-        let textObject = Protobuf.int32(field: 1, Int32(text.count))
-            + Protobuf.int32(field: 2, Int32(text.count))
+        // Android's IME protocol measures cursor offsets in UTF-16 code units,
+        // not Swift grapheme clusters (important for emoji and composed text).
+        let utf16Length = Int32(text.utf16.count)
+        let textObject = Protobuf.int32(field: 1, utf16Length)
+            + Protobuf.int32(field: 2, utf16Length)
             + Protobuf.string(field: 3, text)
         let editInfo = Protobuf.int32(field: 1, 1) + Protobuf.message(field: 2, textObject)
         let batch = Protobuf.int32(field: 1, imeCounter)
