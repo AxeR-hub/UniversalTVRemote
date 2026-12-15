@@ -354,10 +354,16 @@ struct RemoteView: View {
     }
 
     private var utilityRow: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             GlassCircleButton(systemImage: RemoteKey.mute.symbolName,
                               pointSize: 15, diameter: 44,
                               action: { model.press(.mute) })
+
+            GlassCircleButton(systemImage: "gearshape", pointSize: 15, diameter: 44,
+                              action: { model.openSettings() })
+
+            GlassCircleButton(systemImage: "slider.horizontal.3", pointSize: 15, diameter: 44,
+                              action: { model.openQuickSettings() })
 
             Spacer()
 
