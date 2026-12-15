@@ -131,8 +131,10 @@ final class RemoteViewModel: ObservableObject {
     }
 
     func submitPin(_ pin: String) {
+        let normalized = device.kind.normalizedPairingCode(pin)
+        guard normalized.count == device.kind.pairingCodeLength else { return }
         phase = .connecting
-        pinContinuation?.resume(returning: pin)
+        pinContinuation?.resume(returning: normalized)
         pinContinuation = nil
     }
 
