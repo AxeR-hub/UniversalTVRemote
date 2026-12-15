@@ -4,6 +4,8 @@ final class ProtobufMessageStream: @unchecked Sendable {
     private static let maximumFrameLength: UInt32 = 1_000_000
     private var buffer: [UInt8] = []
     private var handler: (([UInt8]) -> Void)?
+    private var pendingMessages: [[UInt8]] = []
+    private let maximumPendingMessages = 64
     private let lock = NSLock()
 
     var onMessage: (([UInt8]) -> Void)? {
@@ -15,7 +17,12 @@ final class ProtobufMessageStream: @unchecked Sendable {
         set {
             lock.lock()
             handler = newValue
+            let queued = newValue == nil ? [] : pendingMessages
+            if newValue != nil { pendingMessages.removeAll(keepingCapacity: true) }
             lock.unlock()
+            if let newValue {
+                for message in queued { newValue(message) }
+            }
         }
     }
 
@@ -27,15 +34,24 @@ final class ProtobufMessageStream: @unchecked Sendable {
             messages.append(message)
         }
         let handlerCopy = handler
+        if handlerCopy == nil {
+            for message in messages {
+                if pendingMessages.count == maximumPendingMessages {
+                    pendingMessages.removeFirst()
+                }
+                pendingMessages.append(message)
+            }
+        }
         lock.unlock()
-        for message in messages {
-            handlerCopy?(message)
+        if let handlerCopy {
+            for message in messages { handlerCopy(message) }
         }
     }
 
     func reset() {
         lock.lock()
         buffer.removeAll()
+        pendingMessages.removeAll()
         lock.unlock()
     }
 
