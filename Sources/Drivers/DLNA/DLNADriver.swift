@@ -84,8 +84,22 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
         guard let avTransportURL else { throw DriverError.unsupported("управление воспроизведением") }
         switch key {
         case .playPause:
-            try await soap(action: "Pause", service: "AVTransport", url: avTransportURL,
-                           body: "<InstanceID>0</InstanceID>")
+            let response = try await soap(
+                action: "GetTransportInfo",
+                service: "AVTransport",
+                url: avTransportURL,
+                body: "<InstanceID>0</InstanceID>"
+            )
+            guard let transportState = Self.xmlValue("CurrentTransportState", in: response) else {
+                throw DriverError.badResponse("Не удалось определить состояние DLNA-плеера")
+            }
+            if transportState == "PLAYING" {
+                try await soap(action: "Pause", service: "AVTransport", url: avTransportURL,
+                               body: "<InstanceID>0</InstanceID>")
+            } else {
+                try await soap(action: "Play", service: "AVTransport", url: avTransportURL,
+                               body: "<InstanceID>0</InstanceID><Speed>1</Speed>")
+            }
         case .stop:
             try await soap(action: "Stop", service: "AVTransport", url: avTransportURL,
                            body: "<InstanceID>0</InstanceID>")
@@ -136,7 +150,8 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
         throw DriverError.unsupported("запуск приложений")
     }
 
-    private func soap(action: String, service: String, url: URL, body: String) async throws {
+    @discardableResult
+    private func soap(action: String, service: String, url: URL, body: String) async throws -> Data {
         let envelope = """
         <?xml version="1.0" encoding="utf-8"?>
         <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
@@ -153,13 +168,26 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
         request.setValue("urn:schemas-upnp-org:service:\(service):1#\(action)",
                          forHTTPHeaderField: "SOAPACTION")
         request.httpBody = Data(envelope.utf8)
-        let (_, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw DriverError.connectionFailed("Нет ответа")
         }
         guard (200..<300).contains(http.statusCode) else {
             throw DriverError.badResponse("SOAP \(action): HTTP \(http.statusCode)")
         }
+        return data
+    }
+
+    private static func xmlValue(_ element: String, in data: Data) -> String? {
+        guard let xml = String(data: data, encoding: .utf8) else { return nil }
+        let opening = "<\(element)>"
+        let closing = "</\(element)>"
+        guard let start = xml.range(of: opening),
+              let end = xml.range(of: closing, range: start.upperBound..<xml.endIndex) else {
+            return nil
+        }
+        return String(xml[start.upperBound..<end.lowerBound])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
