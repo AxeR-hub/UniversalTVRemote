@@ -12,8 +12,9 @@ enum TLSPinning {
         let account = "tls.pin.\(host.lowercased()).\(port)"
 
         guard let certificate = (SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate])?.first else {
-            var trustError: CFError?
-            return SecTrustEvaluateWithError(serverTrust, &trustError)
+            // A server-trust challenge without a leaf certificate cannot be
+            // pinned. Fail closed rather than bypassing an existing host pin.
+            return false
         }
 
         let certificateData = SecCertificateCopyData(certificate) as Data
