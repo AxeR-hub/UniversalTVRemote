@@ -108,7 +108,9 @@ final class SubnetProbe: @unchecked Sendable {
 
         var pointer: UnsafeMutablePointer<ifaddrs>? = first
         while let current = pointer {
-            defer { pointer = current.pointee.ifa_next }
+            // Advance before any guard/continue. A defer declared in this loop body
+            // runs when the function scope exits, not at the end of each iteration.
+            pointer = current.pointee.ifa_next
             let interface = current.pointee
             guard String(cString: interface.ifa_name) == "en0",
                   let addressPointer = interface.ifa_addr,
