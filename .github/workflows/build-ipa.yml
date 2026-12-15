@@ -58,7 +58,8 @@ jobs:
             -scheme UniversalTVRemote \
             -configuration Debug \
             -destination "$DESTINATION" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            ENABLE_TESTABILITY=YES
 
           APP_HOST="$(xcodebuild -project UniversalTVRemote.xcodeproj -scheme UniversalTVRemote -configuration Debug -destination "$DESTINATION" -showBuildSettings | awk -F ' = ' '/^[[:space:]]*BUILT_PRODUCTS_DIR =/ {print $2; exit}')/UniversalTVRemote.app/UniversalTVRemote"
           test -x "$APP_HOST"
@@ -71,7 +72,8 @@ jobs:
             -parallel-testing-enabled NO \
             -destination-timeout 120 \
             -resultBundlePath build/TestResults.xcresult \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            ENABLE_TESTABILITY=YES
           TEST_EXIT=$?
           set -e
 
