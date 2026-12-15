@@ -25,6 +25,7 @@ final class DeviceStore: ObservableObject {
     func remove(id: String) {
         // Read credentials before deleting them so certificate-backed Android TV
         // identities can be removed from Keychain as well.
+        let removedDevice = devices.first { $0.id == id }
         let credentialData = KeychainStore.getData(account: "credentials.\(id)")
         let storedCredentials = credentialData.flatMap {
             try? JSONDecoder().decode(DriverCredentials.self, from: $0)
@@ -32,6 +33,12 @@ final class DeviceStore: ObservableObject {
 
         devices.removeAll { $0.id == id }
         KeychainStore.remove(account: "credentials.\(id)")
+
+        if let host = removedDevice?.host.lowercased() {
+            for port in [3001, 6466, 6467, 8002] {
+                KeychainStore.remove(account: "tls.pin.\(host).\(port)")
+            }
+        }
 
         if let certificateID = storedCredentials?.certificateID {
             KeychainStore.deletePrivateKey(tag: "key.\(certificateID)")
