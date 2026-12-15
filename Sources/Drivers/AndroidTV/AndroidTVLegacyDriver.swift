@@ -50,7 +50,13 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
             commonName: clientName,
             keyTag: "key.\(certificateID)"
         )
-        try KeychainStore.setData(certificateData, account: "cert.\(certificateID)")
+        do {
+            try KeychainStore.setData(certificateData, account: "cert.\(certificateID)")
+        } catch {
+            KeychainStore.removeCertificate(data: certificateData)
+            KeychainStore.deletePrivateKey(tag: "key.\(certificateID)")
+            throw error
+        }
         storedCredentials.certificateID = certificateID
         return (identity, certificateID)
     }
