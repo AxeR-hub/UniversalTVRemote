@@ -39,8 +39,15 @@ final class WebSocketChannel: NSObject, URLSessionWebSocketDelegate, @unchecked 
 
     static func connect(url: URL, acceptSelfSigned: Bool) async throws -> WebSocketChannel {
         let channel = WebSocketChannel(acceptSelfSigned: acceptSelfSigned)
-        try await channel.open(url: url)
-        return channel
+        do {
+            try await channel.open(url: url)
+            return channel
+        } catch {
+            // A failed/expired handshake must not leave its URLSession task
+            // alive while a driver tries the next protocol endpoint.
+            channel.close()
+            throw error
+        }
     }
 
     private func open(url: URL) async throws {
