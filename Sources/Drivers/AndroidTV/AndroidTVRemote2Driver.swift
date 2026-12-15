@@ -100,7 +100,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
                         serverCertificate: serverCertificate,
                         pin: pin)
                     break
-                } catch DriverError.pairingFailed {
+                } catch DriverError.pairingFailed(_) {
                     continue
                 }
             }
