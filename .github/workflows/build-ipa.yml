@@ -56,7 +56,6 @@ jobs:
           xcodebuild build \
             -project UniversalTVRemote.xcodeproj \
             -scheme UniversalTVRemote \
-            -target UniversalTVRemote \
             -configuration Debug \
             -destination "$DESTINATION" \
             CODE_SIGNING_ALLOWED=NO
