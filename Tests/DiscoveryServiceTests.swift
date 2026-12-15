@@ -1,0 +1,71 @@
+import XCTest
+@testable import UniversalTVRemote
+
+final class DiscoveryServiceTests: XCTestCase {
+    @MainActor
+    func testDeduplicationPreservesDLNADescriptionURLWhenRemoteDriverWins() {
+        let dlna = TVDevice(
+            name: "Living Room TV",
+            brand: "Unknown",
+            host: "192.168.1.40",
+            port: 49152,
+            kind: .dlna,
+            source: "SSDP",
+            descriptionURL: "http://192.168.1.40:1400/description.xml"
+        )
+        let remote = TVDevice(
+            name: "Living Room TV",
+            brand: "Android",
+            host: "192.168.1.40",
+            port: 6466,
+            kind: .androidTV2,
+            source: "mDNS"
+        )
+
+        let result = DiscoveryService.deduplicate([dlna, remote])
+
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].kind, .androidTV2)
+        XCTAssertEqual(result[0].port, 6466)
+        XCTAssertEqual(
+            result[0].descriptionURL,
+            "http://192.168.1.40:1400/description.xml"
+        )
+        XCTAssertTrue(result[0].source.contains("SSDP"))
+        XCTAssertTrue(result[0].source.contains("mDNS"))
+    }
+
+    @MainActor
+    func testDeduplicationDoesNotReplaceDiscoveredDLNAPortWithDefaultPort() {
+        let first = TVDevice(
+            name: "Renderer",
+            host: "192.168.1.50",
+            port: 49200,
+            kind: .dlna,
+            source: "SSDP",
+            descriptionURL: "http://192.168.1.50:1400/description.xml"
+        )
+        let duplicate = TVDevice(
+            name: "Renderer",
+            host: "192.168.1.50",
+            port: 49152,
+            kind: .dlna,
+            source: "scan"
+        )
+
+        let result = DiscoveryService.deduplicate([first, duplicate])
+
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].port, 49200)
+        XCTAssertEqual(
+            result[0].descriptionURL,
+            "http://192.168.1.50:1400/description.xml"
+        )
+    }
+
+    func testSubnetProbeIncludesSecureAndPairingPorts() {
+        let ports = Set(SubnetProbe.portKinds.map(\.port))
+
+        XCTAssertTrue(ports.isSuperset(of: [6466, 6467, 3000, 3001, 8001, 8002]))
+    }
+}
