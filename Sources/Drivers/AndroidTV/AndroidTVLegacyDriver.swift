@@ -430,15 +430,20 @@ final class LegacyV1CommandMessageStream: @unchecked Sendable {
     }
 }
 
-private actor LegacyV1FrameReader {
+private final class LegacyV1FrameReader: @unchecked Sendable {
     private var iterator: AsyncThrowingStream<Data, Error>.Iterator
+    private let readLock = NSLock()
+    private var readInProgress = false
 
     init(_ stream: AsyncThrowingStream<Data, Error>) {
         iterator = stream.makeAsyncIterator()
     }
 
     func next(timeout: Double, timeoutMessage: String) async throws -> Data {
-        try await withThrowingTaskGroup(of: Data.self) { group in
+        try beginRead()
+        defer { endRead() }
+
+        return try await withThrowingTaskGroup(of: Data.self) { group in
             group.addTask { [weak self] in
                 guard let self else {
                     throw DriverError.connectionFailed(timeoutMessage)
@@ -455,6 +460,21 @@ private actor LegacyV1FrameReader {
             }
             return frame
         }
+    }
+
+    private func beginRead() throws {
+        readLock.lock()
+        defer { readLock.unlock() }
+        guard !readInProgress else {
+            throw DriverError.connectionFailed("Параллельное чтение legacy-потока не поддерживается")
+        }
+        readInProgress = true
+    }
+
+    private func endRead() {
+        readLock.lock()
+        readInProgress = false
+        readLock.unlock()
     }
 
     private func readNext() async throws -> Data {
