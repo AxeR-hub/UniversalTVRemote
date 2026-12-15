@@ -63,6 +63,7 @@ jobs:
           APP_HOST="$(xcodebuild -project UniversalTVRemote.xcodeproj -scheme UniversalTVRemote -configuration Debug -destination "$DESTINATION" -showBuildSettings | awk -F ' = ' '/^[[:space:]]*BUILT_PRODUCTS_DIR =/ {print $2; exit}')/UniversalTVRemote.app/UniversalTVRemote"
           test -x "$APP_HOST"
 
+          set +e
           xcodebuild test \
             -project UniversalTVRemote.xcodeproj \
             -scheme UniversalTVRemote \
@@ -71,6 +72,16 @@ jobs:
             -destination-timeout 120 \
             -resultBundlePath build/TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO
+          TEST_EXIT=$?
+          set -e
+
+          if [ -d build/TestResults.xcresult ]; then
+            xcrun xcresulttool export attachments \
+              --path build/TestResults.xcresult \
+              --output-path build/attachments \
+              --only-failures || true
+          fi
+          exit "$TEST_EXIT"
 
       - name: Verify release candidate SHA
         if: github.event_name == 'workflow_dispatch'
@@ -88,7 +99,7 @@ jobs:
           name: UniversalTVRemote-test-results
           path: |
             build/TestResults.xcresult
-            build/GeneratedCertificate.der
+            build/attachments
           if-no-files-found: ignore
           retention-days: 14
 
