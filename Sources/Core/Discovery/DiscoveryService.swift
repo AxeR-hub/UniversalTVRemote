@@ -76,20 +76,12 @@ final class DiscoveryService: ObservableObject {
     static func classifySSDP(location: String, description: UPnPDescriptionParser) -> TVDevice? {
         guard let url = URL(string: location),
               let host = url.host else { return nil }
-        let manufacturer = description.manufacturer.lowercased()
         let name = description.friendlyName.isEmpty ? host : description.friendlyName
 
-        if manufacturer.contains("lg") {
-            return TVDevice(name: name, brand: "LG", model: description.modelName,
-                            host: host, port: 3000, kind: .webOS, source: "SSDP")
-        }
-        if manufacturer.contains("samsung") {
-            return TVDevice(name: name, brand: "Samsung", model: description.modelName,
-                            host: host, port: 8001, kind: .tizen, source: "SSDP")
-        }
-        // Manufacturer names do not prove that Android TV Remote is exposed.
-        // Android/Google TV is classified from its advertised mDNS service or
-        // an open Remote protocol port in SubnetProbe, not from DLNA metadata.
+        // UPnP manufacturer metadata identifies the vendor, not the remote
+        // control protocol. A DLNA advertisement must never be treated as proof
+        // that webOS or Tizen control ports are available. Those drivers are
+        // discovered through their own mDNS services or open protocol ports.
         if description.renderingControlControlURL != nil || description.avTransportControlURL != nil {
             let port = url.port ?? 49152
             return TVDevice(name: name, brand: description.manufacturer, model: description.modelName,
