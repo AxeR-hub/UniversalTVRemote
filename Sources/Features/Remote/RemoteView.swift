@@ -40,6 +40,14 @@ struct RemoteView: View {
         }
         .preferredColorScheme(.dark)
         .toolbar(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Готово") {
+                    searchFocused = false
+                }
+            }
+        }
         .sheet(isPresented: $showKeyboard) {
             KeyboardSheet { text, enter in
                 model.submitText(text, pressEnter: enter)
@@ -56,6 +64,10 @@ struct RemoteView: View {
             DiagnosticsView(device: model.device)
         }
         .task {
+            // Persist every device that is actually opened, including devices
+            // discovered on the network. Do not rely on a row tap gesture:
+            // NavigationLink may consume that gesture before it reaches the row.
+            DeviceStore.shared.save(model.device)
             DeviceStore.shared.setLastDeviceID(model.device.id)
             await model.start()
         }
@@ -164,12 +176,14 @@ struct RemoteView: View {
                 .onSubmit {
                     let query = searchText
                     searchText = ""
+                    searchFocused = false
                     model.voiceSearch(query)
                 }
 
             if !searchText.isEmpty {
                 Button {
                     searchText = ""
+                    searchFocused = false
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.white.opacity(0.4))
