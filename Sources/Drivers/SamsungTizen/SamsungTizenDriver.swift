@@ -131,6 +131,10 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
 
     func connect() async throws {
         if connected, channel != nil { return }
+        guard storedCredentials.pairingToken != nil else {
+            emit(.pairingRequired)
+            throw DriverError.pairingFailed("Требуется разрешение на экране Samsung TV")
+        }
         emit(.connecting)
         do {
             _ = try await openChannel()
