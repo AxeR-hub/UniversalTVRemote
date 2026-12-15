@@ -21,11 +21,46 @@ final class SelfSignedCertificateTests: XCTestCase {
             SelfSignedCertificate.identity(certificate: certificate)
         )
 
-        var originalPrivateKey: SecKey?
-        var resolvedPrivateKey: SecKey?
-        XCTAssertEqual(SecIdentityCopyPrivateKey(identity, &originalPrivateKey), errSecSuccess)
-        XCTAssertEqual(SecIdentityCopyPrivateKey(resolvedIdentity, &resolvedPrivateKey), errSecSuccess)
-        XCTAssertNotNil(originalPrivateKey)
-        XCTAssertNotNil(resolvedPrivateKey)
+        let originalPrivateKey = try privateKey(from: identity)
+        let resolvedPrivateKey = try privateKey(from: resolvedIdentity)
+        XCTAssertEqual(
+            try externalRepresentation(of: resolvedPrivateKey),
+            try externalRepresentation(of: originalPrivateKey),
+            "Resolved identity must contain the exact private key that signed the certificate."
+        )
+    }
+
+    func testIdentityLookupIsIdempotentForStoredCertificate() throws {
+        let keyTag = "test.tvremote.\(UUID().uuidString)"
+        let (_, certificateData) = try SelfSignedCertificate.createIdentity(
+            commonName: "TVRemote-Idempotency-Test",
+            keyTag: keyTag
+        )
+        defer {
+            KeychainStore.removeCertificate(data: certificateData)
+            KeychainStore.deletePrivateKey(tag: keyTag)
+        }
+
+        let certificate = try XCTUnwrap(
+            SecCertificateCreateWithData(nil, certificateData as CFData)
+        )
+        let first = try XCTUnwrap(SelfSignedCertificate.identity(certificate: certificate))
+        let second = try XCTUnwrap(SelfSignedCertificate.identity(certificate: certificate))
+
+        XCTAssertEqual(
+            try externalRepresentation(of: privateKey(from: first)),
+            try externalRepresentation(of: privateKey(from: second))
+        )
+    }
+
+    private func privateKey(from identity: SecIdentity) throws -> SecKey {
+        var key: SecKey?
+        XCTAssertEqual(SecIdentityCopyPrivateKey(identity, &key), errSecSuccess)
+        return try XCTUnwrap(key)
+    }
+
+    private func externalRepresentation(of key: SecKey) throws -> Data {
+        var error: Unmanaged<CFError>?
+        return try XCTUnwrap(SecKeyCopyExternalRepresentation(key, &error) as Data?)
     }
 }
