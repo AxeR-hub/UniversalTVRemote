@@ -86,7 +86,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: UniversalTVRemote-test-results
-          path: build/TestResults.xcresult
+          path: |
+            build/TestResults.xcresult
+            build/GeneratedCertificate.der
           if-no-files-found: ignore
           retention-days: 14
 
