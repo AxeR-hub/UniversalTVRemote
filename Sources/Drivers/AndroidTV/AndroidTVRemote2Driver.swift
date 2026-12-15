@@ -66,16 +66,16 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         startReader(socket: socket, frames: frames)
 
         do {
-            try await socket.send(AndroidTVMessages.pairingRequest(
-                serviceName: "remote", clientName: clientName))
+            try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.pairingRequest(
+                serviceName: "remote", clientName: clientName)))
             let requestAck = try await waitForPairingAck(frames, field: AndroidTVPairingField.pairingRequestAck)
             let serverName = requestAck.serverName ?? device.host
 
-            try await socket.send(AndroidTVMessages.pairingOption())
+            try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.pairingOption()))
             _ = try await waitForPairingAck(frames, field: AndroidTVPairingField.pairingOptionAck)
 
-            try await socket.send(AndroidTVMessages.pairingConfiguration(
-                serviceName: "remote", clientName: clientName))
+            try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.pairingConfiguration(
+                serviceName: "remote", clientName: clientName)))
             _ = try await waitForPairingAck(frames, field: AndroidTVPairingField.pairingConfigurationAck)
 
             for attempt in 0..<3 {
@@ -85,7 +85,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
                     serverName: serverName,
                     pin: pin,
                     reversedOrder: attempt == 1)
-                try await socket.send(AndroidTVMessages.pairingSecret(secret))
+                try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.pairingSecret(secret)))
                 let secretAck = try await waitForPairingAck(frames, field: AndroidTVPairingField.pairingSecretAck)
                 if secretAck.status == AndroidTVPairingStatus.badPin {
                     if attempt == 2 {
@@ -133,11 +133,11 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         startReader(socket: socket, frames: frames)
 
         do {
-            try await socket.send(AndroidTVMessages.remoteStart(deviceName: clientName))
+            try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.remoteStart(deviceName: clientName)))
             try await waitForRemoteAck(frames, field: AndroidTVRemoteField.remoteStartAck, timeout: 8)
             connected = true
             emit(.connected)
-            try await socket.send(AndroidTVMessages.remoteSetActive())
+            try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.remoteSetActive()))
         } catch {
             connected = false
             socket.close()
@@ -152,7 +152,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             while let self, self.connected {
                 try? await Task.sleep(nanoseconds: 20_000_000_000)
                 guard self.connected else { return }
-                try? await weakSocket.send(AndroidTVMessages.remotePing())
+                try? await weakSocket.send(AndroidTVMessages.framed(AndroidTVMessages.remotePing()))
             }
         }
     }
@@ -231,7 +231,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 
     private func sendRaw(_ data: Data) async throws {
         guard connected, let socket else { throw DriverError.connectionFailed("Нет соединения") }
-        try await socket.send(data)
+        try await socket.send(AndroidTVMessages.framed(data))
     }
 }
 
