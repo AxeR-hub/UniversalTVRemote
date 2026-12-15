@@ -331,16 +331,32 @@ enum AndroidTVLegacyMessages {
 
         let client = try SelfSignedCertificate.rsaPublicKeyNumbers(from: clientCertificate)
         let server = try SelfSignedCertificate.rsaPublicKeyNumbers(from: serverCertificate)
-        var input = Data(client.modulus)
-        input.append(contentsOf: [0x01, 0x00, 0x01])
-        input.append(contentsOf: server.modulus)
-        input.append(contentsOf: [0x01, 0x00, 0x01])
-        input.append(nonce)
-        let digest = [UInt8](SHA256.hash(data: input))
+        let digest = try secretDigest(
+            pin: code,
+            clientModulus: client.modulus,
+            serverModulus: server.modulus
+        )
         guard digest.first == checksum else {
             throw DriverError.pairingFailed("Контрольная часть кода не совпала. Проверьте код на экране ТВ.")
         }
         return Data(digest).base64EncodedString()
+    }
+
+    static func secretDigest(pin: String,
+                              clientModulus: [UInt8],
+                              serverModulus: [UInt8]) throws -> [UInt8] {
+        let code = pin.uppercased()
+        guard code.count == 4,
+              code.allSatisfy({ $0.isASCII && (("0"..."9").contains($0) || ("A"..."F").contains($0)) }),
+              let nonce = UInt8(String(code.suffix(2)), radix: 16) else {
+            throw DriverError.pairingFailed("Код legacy-сопряжения должен содержать 4 шестнадцатеричных символа")
+        }
+        var input = Data(clientModulus)
+        input.append(contentsOf: [0x01, 0x00, 0x01])
+        input.append(contentsOf: serverModulus)
+        input.append(contentsOf: [0x01, 0x00, 0x01])
+        input.append(nonce)
+        return [UInt8](SHA256.hash(data: input))
     }
 
     static let commandConfiguration = Data([
