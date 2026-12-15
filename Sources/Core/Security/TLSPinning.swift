@@ -9,7 +9,7 @@ enum TLSPinning {
     static func verify(serverTrust: SecTrust, host: String, port: Int) -> Bool {
         let account = "tls.pin.\(host.lowercased()).\(port)"
 
-        if let certificate = SecTrustGetCertificateAtIndex(serverTrust, 0) {
+        if let certificate = (SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate])?.first {
             let certificateData = SecCertificateCopyData(certificate) as Data
             let fingerprint = SHA256.hash(data: certificateData)
                 .map { String(format: "%02x", $0) }.joined()
