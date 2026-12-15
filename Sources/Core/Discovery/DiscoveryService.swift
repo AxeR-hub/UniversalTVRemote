@@ -83,10 +83,6 @@ final class DiscoveryService: ObservableObject {
             return TVDevice(name: name, brand: "Samsung", model: description.modelName,
                             host: host, port: 8001, kind: .tizen, source: "SSDP")
         }
-        if manufacturer.contains("google") || manufacturer.contains("chromecast") {
-            return TVDevice(name: name, brand: "Google", model: description.modelName,
-                            host: host, port: 6466, kind: .androidTV2, source: "SSDP")
-        }
         if manufacturer.contains("sony") || manufacturer.contains("philips")
             || manufacturer.contains("tcl") || manufacturer.contains("thomson")
             || manufacturer.contains("xiaomi") || manufacturer.contains("android")
@@ -117,14 +113,16 @@ final class DiscoveryService: ObservableObject {
             return TVDevice(name: hit.name, brand: "LG", host: host, port: 3000,
                             kind: .webOS, source: "mDNS")
         case "_googlecast._tcp":
-            return TVDevice(name: hit.name, brand: "Google", host: host, port: 6466,
-                            kind: .androidTV2, source: "mDNS")
+            // Google Cast is a different protocol from Android TV Remote v2.
+            // Do not advertise it as a controllable Android TV remote endpoint.
+            return nil
         default:
             for (location, description) in ssdpDescriptions {
                 guard let url = URL(string: location), url.host == host else { continue }
                 if let device = classifySSDP(hit: nil, location: location, description: description) {
                     return TVDevice(name: hit.name, brand: device.brand, model: device.model,
-                                    host: host, port: device.port, kind: device.kind, source: "mDNS+SSDP")
+                                    host: host, port: device.port, kind: device.kind, source: "mDNS+SSDP",
+                                    descriptionURL: device.descriptionURL)
                 }
             }
             return nil
@@ -143,23 +141,43 @@ final class DiscoveryService: ObservableObject {
 
     static func deduplicate(_ devices: [TVDevice]) -> [TVDevice] {
         var byHost: [String: TVDevice] = [:]
-        for device in devices {
-            if let existing = byHost[device.host] {
-                let preferred = preferredKind(existing.kind, device.kind)
-                byHost[device.host] = TVDevice(id: existing.id, name: existing.name,
-                                               brand: existing.brand, model: existing.model,
-                                               host: existing.host,
-                                               port: preferred.defaultPort,
-                                               kind: preferred, source: existing.source)
-            } else {
-                byHost[device.host] = device
+        for incoming in devices {
+            guard let existing = byHost[incoming.host] else {
+                byHost[incoming.host] = incoming
+                continue
             }
+
+            let existingPriority = priority(existing.kind)
+            let incomingPriority = priority(incoming.kind)
+            let useIncoming = incomingPriority > existingPriority
+                || (incomingPriority == existingPriority
+                    && existing.source == "scan" && incoming.source != "scan")
+            var merged = useIncoming ? incoming : existing
+            let secondary = useIncoming ? existing : incoming
+
+            if merged.name.isEmpty || merged.name == merged.host {
+                merged.name = secondary.name
+            }
+            if merged.brand.isEmpty { merged.brand = secondary.brand }
+            if merged.model.isEmpty { merged.model = secondary.model }
+            if merged.descriptionURL == nil {
+                merged.descriptionURL = secondary.descriptionURL
+            }
+            if merged.port <= 0 { merged.port = secondary.port }
+            let sources = Set((existing.source + "+" + incoming.source)
+                .split(separator: "+").map(String.init).filter { !$0.isEmpty })
+            merged.source = sources.sorted().joined(separator: "+")
+            merged.id = "\(merged.kind.rawValue)|\(merged.host)|\(merged.port)"
+            byHost[incoming.host] = merged
         }
-        return Array(byHost.values).sorted { $0.name < $1.name }
+        return Array(byHost.values).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    private static func preferredKind(_ a: DriverKind, _ b: DriverKind) -> DriverKind {
-        let priority: [DriverKind: Int] = [.androidTV2: 4, .webOS: 4, .tizen: 4, .androidTVLegacy: 2, .dlna: 1]
-        return (priority[a] ?? 0) >= (priority[b] ?? 0) ? a : b
+    private static func priority(_ kind: DriverKind) -> Int {
+        switch kind {
+        case .androidTV2, .webOS, .tizen: return 4
+        case .androidTVLegacy: return 3
+        case .dlna: return 1
+        }
     }
 }
