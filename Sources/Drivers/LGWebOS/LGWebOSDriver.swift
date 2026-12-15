@@ -116,7 +116,7 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
                 // A changed pinned certificate is a hard failure, not a reason
                 // to silently fall back from TLS to plaintext.
                 if secure,
-                   KeychainStore.getString(account: "tls.pin.\\(device.host.lowercased()).3001") != nil {
+                   KeychainStore.getString(account: "tls.pin.\(device.host.lowercased()).3001") != nil {
                     throw error
                 }
             }
