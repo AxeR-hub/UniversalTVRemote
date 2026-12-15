@@ -53,6 +53,26 @@ final class SelfSignedCertificateTests: XCTestCase {
         )
     }
 
+
+    func testGeneratedCertificateUsesRSA2048AndExposesPairingNumbers() throws {
+        let keyTag = "test.tvremote.rsa.\\(UUID().uuidString)"
+        let (identity, certificateData) = try SelfSignedCertificate.createIdentity(
+            commonName: "TVRemote-RSA-Test",
+            keyTag: keyTag
+        )
+        defer {
+            KeychainStore.removeCertificate(data: certificateData)
+            KeychainStore.deletePrivateKey(tag: keyTag)
+        }
+
+        var certificate: SecCertificate?
+        XCTAssertEqual(SecIdentityCopyCertificate(identity, &certificate), errSecSuccess)
+        let unwrapped = try XCTUnwrap(certificate)
+        let numbers = try SelfSignedCertificate.rsaPublicKeyNumbers(from: unwrapped)
+        XCTAssertEqual(numbers.modulus.count, 256)
+        XCTAssertEqual(numbers.exponent, [0x01, 0x00, 0x01])
+    }
+
     private func privateKey(from identity: SecIdentity) throws -> SecKey {
         var key: SecKey?
         XCTAssertEqual(SecIdentityCopyPrivateKey(identity, &key), errSecSuccess)
