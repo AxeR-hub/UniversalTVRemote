@@ -73,12 +73,13 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
         }
         defer { pairingTimeout.cancel() }
 
+        let messageStream = AnymoteMessageStream()
         let received = AsyncStream<AnymoteMessage> { continuation in
             let task = Task {
                 for await event in socket.events {
                     switch event {
                     case .data(let data):
-                        for message in AnymoteCodec.decodeAll(data) {
+                        for message in messageStream.append(data) {
                             continuation.yield(message)
                         }
                     case .closed, .error:
@@ -265,5 +266,58 @@ enum AnymoteCodec {
 
     static func sha256(_ data: Data) -> [UInt8] {
         [UInt8](SHA256.hash(data: data))
+    }
+}
+
+
+/// Incremental decoder for the legacy Anymote TCP stream. TCP may split a
+/// header/payload across reads or combine several messages into one read.
+final class AnymoteMessageStream {
+    private static let maximumPayloadLength: UInt32 = 1_000_000
+    private var buffer: [UInt8] = []
+
+    func append(_ data: Data) -> [AnymoteMessage] {
+        buffer.append(contentsOf: data)
+        var messages: [AnymoteMessage] = []
+        var offset = 0
+
+        while buffer.count - offset >= 5 {
+            guard let type = AnymoteMessage.MessageType(rawValue: buffer[offset]) else {
+                buffer.removeAll(keepingCapacity: true)
+                return messages
+            }
+
+            let length = (UInt32(buffer[offset + 1]) << 24)
+                | (UInt32(buffer[offset + 2]) << 16)
+                | (UInt32(buffer[offset + 3]) << 8)
+                | UInt32(buffer[offset + 4])
+            guard length <= Self.maximumPayloadLength else {
+                buffer.removeAll(keepingCapacity: true)
+                return messages
+            }
+
+            let totalLength = 5 + Int(length)
+            guard buffer.count - offset >= totalLength else { break }
+
+            let payloadStart = offset + 5
+            let payloadEnd = payloadStart + Int(length)
+            messages.append(AnymoteMessage(
+                type: type,
+                payload: Array(buffer[payloadStart..<payloadEnd])
+            ))
+            offset += totalLength
+        }
+
+        if offset > 0 {
+            buffer.removeFirst(offset)
+        }
+        if buffer.count > Int(Self.maximumPayloadLength) + 5 {
+            buffer.removeAll(keepingCapacity: true)
+        }
+        return messages
+    }
+
+    func reset() {
+        buffer.removeAll(keepingCapacity: true)
     }
 }
