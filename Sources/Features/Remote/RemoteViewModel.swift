@@ -151,9 +151,9 @@ final class RemoteViewModel: ObservableObject {
         case .pairingRequired:
             if !pairingOperationInProgress { phase = .failed("Требуется сопряжение") }
         case .failed(let message):
-            phase = .failed(message)
+            if !pairingOperationInProgress { phase = .failed(message) }
         case .disconnected:
-            phase = .idle
+            if !pairingOperationInProgress { phase = .idle }
         case .idle:
             break
         }
