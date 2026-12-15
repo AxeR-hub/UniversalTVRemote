@@ -68,7 +68,7 @@ final class DeviceStore: ObservableObject {
         }
         let host = device.host.lowercased()
         for port in ports {
-            KeychainStore.remove(account: "tls.pin.\\(host).\\(port)")
+            KeychainStore.remove(account: "tls.pin.\(host).\(port)")
         }
     }
 
