@@ -172,7 +172,7 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
                 "Position": [
                     "x": Int(position.x),
                     "y": Int(position.y),
-                    "Time": String(Int(Date().timeIntervalSince1970 * 1000))
+                    "Time": "0"
                 ],
                 "TypeOfRemote": "ProcessMouseDevice"
             ]
