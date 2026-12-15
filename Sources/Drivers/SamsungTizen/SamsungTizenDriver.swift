@@ -94,7 +94,7 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
                         self.channel = nil
                         throw lastError
                     case .closed:
-                        lastError = DriverError.connectionFailed("ТВ закрыло канал")
+                        lastError = DriverError.pairingFailed("Не получено подтверждение Samsung. Разрешите подключение на экране телевизора и повторите попытку.")
                         self.channel = nil
                         throw lastError
                     default:
@@ -126,6 +126,9 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
         do {
             _ = try await openChannel()
         } catch {
+            if error.localizedDescription.contains("Сертификат телевизора изменился") {
+                throw error
+            }
             if storedCredentials.pairingToken == nil {
                 emit(.pairingRequired)
                 throw DriverError.pairingFailed("Требуется разрешение на экране ТВ")
