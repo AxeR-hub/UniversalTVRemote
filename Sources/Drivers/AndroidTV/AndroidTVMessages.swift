@@ -204,15 +204,14 @@ enum AndroidTVMessages {
     static func remoteImeBatchEdit(
         _ text: String,
         imeCounter: Int32 = 0,
-        fieldCounter: Int32 = 0,
-        selectionStart: Int32 = 0,
-        selectionEnd: Int32 = 0
+        fieldCounter: Int32 = 0
     ) -> Data {
-        // Android Remote v2 wire order: field id first, text counter second.
-        // The selection is the range reported by the TV for the focused editor.
-        // Offsets are UTF-16 code units, matching Android's Editable API.
-        let textObject = Protobuf.int32(field: 1, selectionStart)
-            + Protobuf.int32(field: 2, selectionEnd)
+        // Android Remote v2 expects the inserted text's cursor position in
+        // the edit object (at the end of the supplied text), not the TV's
+        // pre-edit selection offsets. Android indexes strings as UTF-16.
+        let insertionOffset = Int32(text.utf16.count)
+        let textObject = Protobuf.int32(field: 1, insertionOffset)
+            + Protobuf.int32(field: 2, insertionOffset)
             + Protobuf.string(field: 3, text)
         let editInfo = Protobuf.int32(field: 1, 1) + Protobuf.message(field: 2, textObject)
         // RemoteImeBatchEdit wire schema: ime_counter = 1, field_counter = 2.
