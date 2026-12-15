@@ -280,7 +280,7 @@ struct RemoteView: View {
         Group {
             switch model.phase {
             case .awaitingPin:
-                PinInputView { pin in
+                PinInputView(kind: model.device.kind) { pin in
                     model.submitPin(pin)
                 } onCancel: {
                     model.cancelPin()
