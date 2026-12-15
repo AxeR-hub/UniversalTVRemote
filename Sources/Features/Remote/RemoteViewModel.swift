@@ -287,7 +287,23 @@ final class RemoteViewModel: ObservableObject {
                 try await operation(driver)
                 lastAction = title
             } catch {
-                lastAction = error.localizedDescription
+                let message = error.localizedDescription
+                // A TV may close an idle Remote v2 session around a system
+                // transition. Recover the control channel once and retry the
+                // settings key, instead of leaving the user to reconnect.
+                if message.localizedCaseInsensitiveContains("нет соединения") ||
+                   message.localizedCaseInsensitiveContains("connection") {
+                    do {
+                        tvLog("Remote action found a stale session; reconnecting once", subsystem: "remote")
+                        try await driver.connect()
+                        try await operation(driver)
+                        lastAction = title
+                    } catch {
+                        lastAction = "Не удалось выполнить «\(title)»: \(error.localizedDescription)"
+                    }
+                } else {
+                    lastAction = message
+                }
             }
         }
     }
