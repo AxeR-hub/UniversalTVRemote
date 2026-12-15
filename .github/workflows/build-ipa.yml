@@ -13,7 +13,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Use the Intel macOS 26 pool while GitHub's ARM64 macOS runner capacity is constrained.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - name: Checkout
