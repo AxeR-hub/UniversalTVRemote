@@ -75,13 +75,6 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         emit(.connecting)
         let socket = TLSSocketConnection(host: device.host, port: 6467, identity: identity)
         let frames = ProtobufMessageStream()
-        // Keep a permanent observer before the handshake waiters are installed.
-        // IME focus/counter notifications can arrive as soon as IME is enabled,
-        // including before RemoteStart; waitForRemoteMessage forwards to this
-        // observer so those notifications are never discarded.
-        frames.onMessage = { [weak self] bytes in
-            self?.handleRemoteMessage(bytes)
-        }
         socket.start()
         startReader(socket: socket, frames: frames)
 
@@ -153,6 +146,13 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         let socket = TLSSocketConnection(host: device.host, port: 6466, identity: identity)
         self.socket = socket
         let frames = ProtobufMessageStream()
+        // Keep a permanent observer before the handshake waiters are installed.
+        // IME focus/counter notifications can arrive as soon as IME is enabled,
+        // including before RemoteStart; waitForRemoteMessage forwards to this
+        // observer so those notifications are never discarded.
+        frames.onMessage = { [weak self] bytes in
+            self?.handleRemoteMessage(bytes)
+        }
         socket.start()
         startReader(socket: socket, frames: frames)
 
