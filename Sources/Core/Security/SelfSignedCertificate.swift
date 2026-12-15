@@ -48,35 +48,86 @@ enum SelfSignedCertificate {
     /// its public-key hash and the matching private key's application label.
     static func identity(certificate: SecCertificate,
                          privateKeyTag: String) -> SecIdentity? {
+        let label = "UniversalTVRemote.\(privateKeyTag)"
         let addCertificate: [String: Any] = [
             kSecClass as String: kSecClassCertificate,
-            kSecValueRef as String: certificate
+            kSecValueRef as String: certificate,
+            kSecAttrLabel as String: label
         ]
         let addStatus = SecItemAdd(addCertificate as CFDictionary, nil)
         guard addStatus == errSecSuccess || addStatus == errSecDuplicateItem else {
-            tvLog("Unable to add certificate to Keychain (OSStatus \(addStatus))", subsystem: "security")
+            print("TVRemote certificate add status: \\(addStatus)")
             return nil
         }
 
-        // On iOS, an identity is resolved by matching the certificate's
-        // public-key hash to the private key's application label.
         guard let privateKey = KeychainStore.loadPrivateKey(tag: privateKeyTag),
-              let attributes = SecKeyCopyAttributes(privateKey) as? [String: Any],
-              let publicKeyHash = attributes[kSecAttrApplicationLabel as String] as? Data else {
-            tvLog("Unable to read the private key application label for identity lookup", subsystem: "security")
+              let keyAttributes = SecKeyCopyAttributes(privateKey) as? [String: Any],
+              let applicationLabel = keyAttributes[kSecAttrApplicationLabel as String] as? Data else {
+            print("TVRemote private key/application label unavailable")
             return nil
         }
 
-        let query: [String: Any] = [
+        let certificateQuery: [String: Any] = [
+            kSecClass as String: kSecClassCertificate,
+            kSecAttrLabel as String: label,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var certificateResult: CFTypeRef?
+        let certificateStatus = SecItemCopyMatching(certificateQuery as CFDictionary, &certificateResult)
+        guard certificateStatus == errSecSuccess,
+              let certificateAttributes = certificateResult as? [String: Any],
+              let issuer = certificateAttributes[kSecAttrIssuer as String] as? Data,
+              let serialNumber = certificateAttributes[kSecAttrSerialNumber as String] as? Data,
+              let publicKeyHash = certificateAttributes[kSecAttrPublicKeyHash as String] as? Data else {
+            print("TVRemote certificate attribute lookup status: \\(certificateStatus)")
+            return nil
+        }
+
+        guard publicKeyHash == applicationLabel else {
+            print("TVRemote certificate/private-key public-key hash mismatch")
+            return nil
+        }
+
+        let labelQuery: [String: Any] = [
             kSecClass as String: kSecClassIdentity,
-            kSecAttrPublicKeyHash as String: publicKeyHash,
+            kSecAttrLabel as String: label,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+            kSecReturnRef as String: true
+        ]
+        var identityResult: CFTypeRef?
+        let labelStatus = SecItemCopyMatching(labelQuery as CFDictionary, &identityResult)
+        if labelStatus == errSecSuccess, let identityResult {
+            return identityResult as! SecIdentity
+        }
+
+        // On iOS the identity is synthesized from the certificate and matching
+        // private key. A persistent-reference query forces that synthesis.
+        let persistentQuery: [String: Any] = [
+            kSecClass as String: kSecClassIdentity,
+            kSecAttrIssuer as String: issuer,
+            kSecAttrSerialNumber as String: serialNumber,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+            kSecReturnPersistentRef as String: true
+        ]
+        var persistentResult: CFTypeRef?
+        let persistentStatus = SecItemCopyMatching(persistentQuery as CFDictionary, &persistentResult)
+        guard persistentStatus == errSecSuccess else {
+            print("TVRemote identity persistent lookup statuses: label=\\(labelStatus), persistent=\\(persistentStatus)")
+            return nil
+        }
+
+        let identityQuery: [String: Any] = [
+            kSecClass as String: kSecClassIdentity,
+            kSecAttrIssuer as String: issuer,
+            kSecAttrSerialNumber as String: serialNumber,
             kSecMatchLimit as String: kSecMatchLimitOne,
             kSecReturnRef as String: true
         ]
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = SecItemCopyMatching(identityQuery as CFDictionary, &result)
         guard status == errSecSuccess, let result else {
-            tvLog("Unable to resolve certificate identity (OSStatus \(status))", subsystem: "security")
+            print("TVRemote identity reference lookup status: \\(status)")
             return nil
         }
         return result as! SecIdentity
