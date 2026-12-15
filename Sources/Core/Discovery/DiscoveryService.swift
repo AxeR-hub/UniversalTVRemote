@@ -75,7 +75,8 @@ final class DiscoveryService: ObservableObject {
 
     static func classifySSDP(location: String, description: UPnPDescriptionParser) -> TVDevice? {
         guard let url = URL(string: location),
-              let host = url.host else { return nil }
+              let rawHost = url.host else { return nil }
+        let host = normalizedHost(rawHost)
         let name = description.friendlyName.isEmpty ? host : description.friendlyName
 
         // UPnP manufacturer metadata identifies the vendor, not the remote
