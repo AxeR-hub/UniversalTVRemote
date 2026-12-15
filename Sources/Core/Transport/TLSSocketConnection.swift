@@ -19,6 +19,7 @@ final class TLSSocketConnection {
     private let acceptSelfSigned: Bool
     private let certificateLock = NSLock()
     private var peerCertificateStorage: SecCertificate?
+    private var certificateMismatchDetected = false
     private let queue = DispatchQueue(label: "tvremote.tls.socket")
 
     init(host: String, port: Int, identity: SecIdentity? = nil, acceptSelfSigned: Bool = true) {
@@ -43,6 +44,18 @@ final class TLSSocketConnection {
         certificateLock.unlock()
     }
 
+    private func markCertificateMismatch() {
+        certificateLock.lock()
+        certificateMismatchDetected = true
+        certificateLock.unlock()
+    }
+
+    private var hasCertificateMismatch: Bool {
+        certificateLock.lock()
+        defer { certificateLock.unlock() }
+        return certificateMismatchDetected
+    }
+
     func start() {
         let parameters = NWParameters.tls
         if let tlsOptions = parameters.defaultProtocolStack.applicationProtocols.first as? NWProtocolTLS.Options {
@@ -64,7 +77,8 @@ final class TLSSocketConnection {
                         complete(TLSPinning.verify(
                             serverTrust: serverTrust,
                             host: self.host,
-                            port: Int(self.port)
+                            port: Int(self.port),
+                            onCertificateMismatch: { [weak self] in self?.markCertificateMismatch() }
                         ))
                     },
                     queue)
@@ -85,7 +99,10 @@ final class TLSSocketConnection {
                 self.continuation?.yield(.connected)
                 self.receiveNext()
             case .failed(let error):
-                self.continuation?.yield(.error(error.localizedDescription))
+                let message = self.hasCertificateMismatch
+                    ? "Сертификат телевизора изменился. Сбросьте сохранённое доверие и выполните повторное подключение."
+                    : error.localizedDescription
+                self.continuation?.yield(.error(message))
                 self.continuation?.finish()
             case .cancelled:
                 self.continuation?.yield(.closed)
