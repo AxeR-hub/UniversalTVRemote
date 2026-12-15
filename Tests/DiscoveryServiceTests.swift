@@ -2,6 +2,18 @@ import XCTest
 @testable import UniversalTVRemote
 
 final class DiscoveryServiceTests: XCTestCase {
+    func testHostNormalizationPreservesIPv6InterfaceScope() {
+        XCTAssertEqual(DiscoveryService.normalizedHost("fe80::1234%en0"), "fe80::1234%en0")
+    }
+
+    func testHostNormalizationRemovesIPv6URLBracketsOnly() {
+        XCTAssertEqual(DiscoveryService.normalizedHost("[fe80::1234%en0]"), "fe80::1234%en0")
+    }
+
+    func testHostNormalizationRemovesTrailingDNSRootDot() {
+        XCTAssertEqual(DiscoveryService.normalizedHost("living-room-tv.local."), "living-room-tv.local")
+    }
+
     @MainActor
     func testDeduplicationPreservesDLNADescriptionURLWhenRemoteDriverWins() {
         let dlna = TVDevice(
