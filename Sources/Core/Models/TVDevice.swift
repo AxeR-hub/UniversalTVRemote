@@ -95,6 +95,30 @@ struct TVDevice: Identifiable, Codable, Hashable {
         self.descriptionURL = descriptionURL
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case id, name, brand, model, host, port, kind, source, descriptionURL
+    }
+
+    // Decode older saved-device records defensively. A newly added optional
+    // metadata field must not make the entire saved-device list disappear.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let host = try values.decode(String.self, forKey: .host)
+        let kind = try values.decodeIfPresent(DriverKind.self, forKey: .kind) ?? .dlna
+        let port = try values.decodeIfPresent(Int.self, forKey: .port) ?? kind.defaultPort
+
+        self.id = try values.decodeIfPresent(String.self, forKey: .id)
+            ?? (kind.rawValue + "|" + host + "|" + String(port))
+        self.name = try values.decodeIfPresent(String.self, forKey: .name) ?? ("TV " + host)
+        self.brand = try values.decodeIfPresent(String.self, forKey: .brand) ?? ""
+        self.model = try values.decodeIfPresent(String.self, forKey: .model) ?? ""
+        self.host = host
+        self.port = port
+        self.kind = kind
+        self.source = try values.decodeIfPresent(String.self, forKey: .source) ?? ""
+        self.descriptionURL = try values.decodeIfPresent(String.self, forKey: .descriptionURL)
+    }
+
     var displayName: String {
         let extra = [brand, model].filter { !$0.isEmpty }.joined(separator: " ")
         return extra.isEmpty ? name : "\(name) (\(extra))"
