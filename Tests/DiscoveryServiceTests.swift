@@ -99,16 +99,19 @@ final class DiscoveryServiceTests: XCTestCase {
 
         XCTAssertTrue(ports.isSuperset(of: Set([6466, 6467, 3000, 3001, 8001, 8002])))
     }
-    func testDLNAControlURLResolutionHandlesRelativeAndRootPaths() {
-        let base = "http://192.168.1.40:1400"
+    func testDLNAControlURLResolutionHandlesDescriptionDirectoryAndRootPaths() throws {
+        let descriptionURL = try XCTUnwrap(
+            URL(string: "http://192.168.1.40:1400/upnp/description.xml")
+        )
+        let base = DLNADriver.baseURL(from: descriptionURL)
 
         XCTAssertEqual(
-            DLNADriver.resolve("upnp/control/AVTransport", base: base)?.absoluteString,
+            DLNADriver.resolve("control/AVTransport", base: base)?.absoluteString,
             "http://192.168.1.40:1400/upnp/control/AVTransport"
         )
         XCTAssertEqual(
-            DLNADriver.resolve("/upnp/control/RenderingControl", base: base)?.absoluteString,
-            "http://192.168.1.40:1400/upnp/control/RenderingControl"
+            DLNADriver.resolve("/control/RenderingControl", base: base)?.absoluteString,
+            "http://192.168.1.40:1400/control/RenderingControl"
         )
     }
 
