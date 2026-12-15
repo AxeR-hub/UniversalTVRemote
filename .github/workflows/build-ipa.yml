@@ -28,6 +28,9 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      - name: Validate privacy manifest
+        run: plutil -lint Sources/Support/PrivacyInfo.xcprivacy
+
       - name: Run unit tests
         timeout-minutes: 15
         run: |
@@ -69,6 +72,8 @@ jobs:
         run: |
           APP="build/UniversalTVRemote.xcarchive/Products/Applications/UniversalTVRemote.app"
           test -d "$APP"
+          test -f "$APP/PrivacyInfo.xcprivacy"
+          plutil -lint "$APP/PrivacyInfo.xcprivacy"
           echo "App bundle: $APP"
           mkdir -p Payload
           cp -R "$APP" Payload/
