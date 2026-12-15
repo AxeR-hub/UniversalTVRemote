@@ -61,7 +61,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func pair(pinProvider: @escaping () async throws -> String) async throws {
-        let (identity, certificateID) = try currentIdentity()
+        let (identity, _) = try currentIdentity()
         await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
             sink?(credentials)
         }
