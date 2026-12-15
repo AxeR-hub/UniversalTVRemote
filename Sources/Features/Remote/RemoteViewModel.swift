@@ -16,8 +16,6 @@ final class RemoteViewModel: ObservableObject {
     @Published var inputMode: TouchpadMode = .touchpad
     @Published var volumePercent: Int?
     @Published var lastAction: String = ""
-    @Published private(set) var isSleepTimerActive = false
-    private var sleepTimerTask: Task<Void, Never>?
 
     let device: TVDevice
     private(set) var driver: TVDeviceDriver?
@@ -261,38 +259,6 @@ final class RemoteViewModel: ObservableObject {
         runRemoteAction("Настройки") { try await $0.openSettings() }
     }
 
-    func startSleepTimer(minutes: Int) {
-        sleepTimerTask?.cancel()
-        isSleepTimerActive = true
-        lastAction = "Таймер сна: \(minutes) мин."
-        sleepTimerTask = Task { [weak self] in
-            do {
-                try await Task.sleep(nanoseconds: UInt64(minutes) * 60 * 1_000_000_000)
-                guard let self, !Task.isCancelled, let driver = self.driver else { return }
-                try await driver.powerToggle()
-                self.lastAction = "Телевизор выключен по таймеру сна"
-                self.isSleepTimerActive = false
-                self.sleepTimerTask = nil
-            } catch {
-                guard let self, !Task.isCancelled else { return }
-                self.lastAction = "Не удалось выполнить таймер: \(error.localizedDescription)"
-                self.isSleepTimerActive = false
-                self.sleepTimerTask = nil
-            }
-        }
-    }
-
-    func cancelSleepTimer() {
-        sleepTimerTask?.cancel()
-        sleepTimerTask = nil
-        isSleepTimerActive = false
-        lastAction = "Таймер сна отменён"
-    }
-
-    func requestScreenOff() {
-        lastAction = "Выключение только экрана зависит от модели ТВ и пока не поддерживается этим драйвером"
-    }
-
     private func runRemoteAction(_ title: String, operation: @escaping (TVDeviceDriver) async throws -> Void) {
         guard let driver else { return }
         Task {
@@ -325,9 +291,6 @@ final class RemoteViewModel: ObservableObject {
     }
 
     func stop() {
-        sleepTimerTask?.cancel()
-        sleepTimerTask = nil
-        isSleepTimerActive = false
         stateTask?.cancel()
         pinContinuation?.resume(throwing: DriverError.pairingFailed("Экран закрыт"))
         pinContinuation = nil
