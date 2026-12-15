@@ -83,23 +83,29 @@ struct RemoteView: View {
 
             Spacer(minLength: 20)
 
-            Text("Управление мультимедиа")
-                .font(.system(.headline, design: .rounded))
-                .foregroundStyle(.white.opacity(0.85))
+            if model.hasPlayback {
+                Text("Управление мультимедиа")
+                    .font(.system(.headline, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.85))
 
-            HStack(spacing: 18) {
-                GlassCircleButton(systemImage: RemoteKey.rewind.symbolName,
-                                  pointSize: 17, diameter: 54,
-                                  action: { model.press(.rewind) })
-                GlassCircleButton(systemImage: RemoteKey.playPause.symbolName,
-                                  pointSize: 20, diameter: 68, glowing: true,
-                                  action: { model.press(.playPause) })
-                GlassCircleButton(systemImage: RemoteKey.stop.symbolName,
-                                  pointSize: 17, diameter: 54,
-                                  action: { model.press(.stop) })
-                GlassCircleButton(systemImage: RemoteKey.fastForward.symbolName,
-                                  pointSize: 17, diameter: 54,
-                                  action: { model.press(.fastForward) })
+                HStack(spacing: 18) {
+                    GlassCircleButton(systemImage: RemoteKey.rewind.symbolName,
+                                      pointSize: 17, diameter: 54,
+                                      action: { model.press(.rewind) })
+                    GlassCircleButton(systemImage: RemoteKey.playPause.symbolName,
+                                      pointSize: 20, diameter: 68, glowing: true,
+                                      action: { model.press(.playPause) })
+                    GlassCircleButton(systemImage: RemoteKey.stop.symbolName,
+                                      pointSize: 17, diameter: 54,
+                                      action: { model.press(.stop) })
+                    GlassCircleButton(systemImage: RemoteKey.fastForward.symbolName,
+                                      pointSize: 17, diameter: 54,
+                                      action: { model.press(.fastForward) })
+                }
+            } else if model.hasAbsoluteVolume {
+                Text("Доступна только регулировка громкости")
+                    .font(.system(.footnote, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.65))
             }
 
             if model.hasAbsoluteVolume {
