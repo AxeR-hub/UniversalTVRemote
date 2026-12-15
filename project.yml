@@ -18,6 +18,10 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+        excludes:
+          - Support/PrivacyInfo.xcprivacy
+    resources:
+      - path: Sources/Support/PrivacyInfo.xcprivacy
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.universaltvremote.app
