@@ -34,6 +34,11 @@ enum KeychainStore {
         return result as? Data
     }
 
+
+    static func string(for account: String) -> String? {
+        getString(account: account)
+    }
+
     static func setString(_ value: String, account: String) throws {
         try setData(Data(value.utf8), account: account)
     }
