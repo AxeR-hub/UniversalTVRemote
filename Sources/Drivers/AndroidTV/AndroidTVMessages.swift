@@ -29,6 +29,7 @@ enum AndroidTVKeyCode {
     static let info: Int32 = 165
     static let mute: Int32 = 164
     static let enter: Int32 = 66
+    static let settings: Int32 = 176
 
     static func code(for key: RemoteKey) -> Int32 {
         switch key {
