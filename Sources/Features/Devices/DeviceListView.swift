@@ -67,7 +67,8 @@ struct DeviceListView: View {
         .task {
             // Unit tests use the app as their host. Avoid starting multicast and
             // subnet discovery from the test runner's UI lifecycle.
-            guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
+            guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+                  ProcessInfo.processInfo.environment["UTR_DISABLE_AUTO_DISCOVERY"] != "1" else {
                 return
             }
             if discovery.foundDevices.isEmpty && !discovery.isScanning {
