@@ -45,11 +45,7 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
         var candidates: [URL] = []
         let secure = "wss://\(device.host):8002/api/v2/channels/samsung.remote.control?name=\(name)"
         let plain = "ws://\(device.host):8001/api/v2/channels/samsung.remote.control?name=\(name)"
-        if device.port == 8001 {
-            candidates = [URL(string: plain)!, URL(string: secure)!]
-        } else {
-            candidates = [URL(string: secure)!, URL(string: plain)!]
-        }
+        candidates = [URL(string: secure)!, URL(string: plain)!]
         if let token = storedCredentials.pairingToken {
             candidates = candidates.map { url in
                 var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
