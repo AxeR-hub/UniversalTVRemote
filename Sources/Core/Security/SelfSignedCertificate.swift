@@ -15,8 +15,8 @@ enum SelfSignedCertificate {
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
         ]
         let attributes: [String: Any] = [
-            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
-            kSecAttrKeySizeInBits as String: 256,
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeySizeInBits as String: 2048,
             kSecPrivateKeyAttrs as String: privateKeyAttributes
         ]
         var keyError: Unmanaged<CFError>?
