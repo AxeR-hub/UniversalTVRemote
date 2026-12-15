@@ -272,15 +272,9 @@ final class RemoteViewModel: ObservableObject {
     }
 
     func voiceSearch(_ query: String) {
-        guard let driver, !query.isEmpty else { return }
-        Task {
-            do {
-                try await driver.search(query)
-                lastAction = "Поиск: \(query)"
-            } catch {
-                lastAction = error.localizedDescription
-            }
-        }
+        // Dictation belongs in the TV's currently focused input. Sending the
+        // SEARCH key first would leave a browser field and open global search.
+        submitText(query, pressEnter: true)
     }
 
     func resetTLSTrust() async {
