@@ -14,14 +14,16 @@ final class SpeechRecognizer: ObservableObject {
     private let audioEngine = AVAudioEngine()
     private var inputTapInstalled = false
 
-    func prepare() async -> Bool {
+    func prepare(localeIdentifier: String = "ru-RU") async -> Bool {
+        stop()
+
         let micGranted = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
             AVAudioSession.sharedInstance().requestRecordPermission { granted in
                 cont.resume(returning: granted)
             }
         }
         guard micGranted else {
-            statusText = "Нет доступа к микрофону"
+            statusText = "Разрешите UniRemote доступ к микрофону iPhone в настройках iOS"
             return false
         }
 
@@ -31,26 +33,18 @@ final class SpeechRecognizer: ObservableObject {
             }
         }
         guard speechStatus == .authorized else {
-            statusText = "Нет доступа к распознаванию речи"
+            statusText = "Разрешите распознавание речи для UniRemote в настройках iOS"
             return false
         }
 
-        let preferredLocales = Locale.current.identifier.lowercased().hasPrefix("ru")
-            ? [Locale(identifier: "ru-RU"), Locale(identifier: "en-US"), Locale.current]
-            : [Locale(identifier: "en-US"), Locale.current]
-        recognizer = nil
-        for locale in preferredLocales {
-            if let candidate = SFSpeechRecognizer(locale: locale), candidate.isAvailable {
-                recognizer = candidate
-                break
-            }
-        }
-
-        guard recognizer != nil else {
-            statusText = "Распознавание речи сейчас недоступно для выбранных языков"
+        let locale = Locale(identifier: localeIdentifier)
+        guard let candidate = SFSpeechRecognizer(locale: locale), candidate.isAvailable else {
+            statusText = "Распознавание речи для выбранного языка сейчас недоступно"
             return false
         }
-        statusText = ""
+
+        recognizer = candidate
+        statusText = "Готово. Используется микрофон iPhone."
         return true
     }
 
@@ -61,57 +55,88 @@ final class SpeechRecognizer: ObservableObject {
             throw DriverError.unsupported("распознавание речи недоступно")
         }
 
+        transcript = ""
         let audioSession = AVAudioSession.sharedInstance()
-        try audioSession.setCategory(.record, mode: .measurement, options: .duckOthers)
+        try audioSession.setCategory(
+            .playAndRecord,
+            mode: .measurement,
+            options: [.defaultToSpeaker, .duckOthers, .allowBluetooth]
+        )
         try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
 
-        let request = SFSpeechAudioBufferRecognitionRequest()
-        request.shouldReportPartialResults = true
-        self.request = request
+        // Prefer the iPhone's built-in microphone even if another audio route
+        // (for example, a Bluetooth accessory) is available.
+        if let builtInMic = audioSession.availableInputs?.first(where: { $0.portType == .builtInMic }) {
+            try audioSession.setPreferredInput(builtInMic)
+        }
 
         let inputNode = audioEngine.inputNode
         let format = inputNode.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            try? audioSession.setActive(false, options: .notifyOthersOnDeactivation)
+            statusText = "Не удалось получить аудиопоток с микрофона iPhone"
+            throw DriverError.connectionFailed("Микрофон iPhone не предоставляет аудиоданные")
+        }
+
+        let recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
+        recognitionRequest.shouldReportPartialResults = true
+        recognitionRequest.taskHint = .search
+        request = recognitionRequest
+
         inputNode.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, _ in
-            request.append(buffer)
+            recognitionRequest.append(buffer)
         }
         inputTapInstalled = true
+
         audioEngine.prepare()
         do {
             try audioEngine.start()
         } catch {
-            if inputTapInstalled {
-                inputNode.removeTap(onBus: 0)
-                inputTapInstalled = false
-            }
-            self.request = nil
-            try? audioSession.setActive(false, options: .notifyOthersOnDeactivation)
-            statusText = "Не удалось включить микрофон: \(error.localizedDescription)"
+            tearDownAudio(deactivateSession: true)
+            request = nil
+            statusText = "Не удалось включить микрофон iPhone: \(error.localizedDescription)"
             throw error
         }
 
         isListening = true
         statusText = "Говорите…"
-        recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
+        recognitionTask = recognizer.recognitionTask(with: recognitionRequest) { [weak self] result, error in
             Task { @MainActor in
                 guard let self else { return }
                 if let result {
                     self.transcript = result.bestTranscription.formattedString
+                    if result.isFinal {
+                        self.statusText = "Речь распознана. Можно отправить текст на ТВ."
+                        self.isListening = false
+                        self.tearDownAudio(deactivateSession: true)
+                        self.request = nil
+                        self.recognitionTask = nil
+                    }
                 }
                 if let error {
                     self.statusText = "Ошибка распознавания: \(error.localizedDescription)"
-                    self.stop()
-                } else if result?.isFinal == true {
-                    self.statusText = "Распознавание завершено"
-                    self.stop()
+                    self.isListening = false
+                    self.tearDownAudio(deactivateSession: true)
+                    self.request = nil
+                    self.recognitionTask = nil
                 }
             }
         }
     }
 
     func stop() {
-        if isListening && statusText == "Говорите…" {
-            statusText = "Распознавание остановлено"
+        if isListening {
+            statusText = transcript.isEmpty
+                ? "Запись остановлена — речь не распознана"
+                : "Запись остановлена. Можно отправить распознанный текст."
         }
+        tearDownAudio(deactivateSession: true)
+        recognitionTask?.cancel()
+        recognitionTask = nil
+        request = nil
+    }
+
+    private func tearDownAudio(deactivateSession: Bool) {
         if audioEngine.isRunning {
             audioEngine.stop()
         }
@@ -120,10 +145,12 @@ final class SpeechRecognizer: ObservableObject {
             inputTapInstalled = false
         }
         request?.endAudio()
-        recognitionTask?.cancel()
-        request = nil
-        recognitionTask = nil
         isListening = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if deactivateSession {
+            try? AVAudioSession.sharedInstance().setActive(
+                false,
+                options: .notifyOthersOnDeactivation
+            )
+        }
     }
 }
