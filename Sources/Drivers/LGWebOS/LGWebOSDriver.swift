@@ -225,7 +225,7 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     }
 
     private func openPointerSocket() async throws {
-        guard let channel = controlChannel else { return }
+        guard controlChannel != nil else { return }
         let response = try await request(
             uri: "ssap://com.webos.service.networkinput/getPointerInputSocket",
             payload: [:])
