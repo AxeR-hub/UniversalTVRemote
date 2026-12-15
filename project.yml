@@ -20,8 +20,9 @@ targets:
       - path: Sources
         excludes:
           - Support/PrivacyInfo.xcprivacy
-    resources:
       - path: Sources/Support/PrivacyInfo.xcprivacy
+        type: file
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.universaltvremote.app
