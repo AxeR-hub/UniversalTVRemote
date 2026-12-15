@@ -4,35 +4,53 @@ import Network
 final class SubnetProbe: @unchecked Sendable {
     static let portKinds: [(port: Int, kind: DriverKind)] = [
         (6466, .androidTV2),
+        (6467, .androidTV2),
+        (3001, .webOS),
         (3000, .webOS),
+        (8002, .tizen),
         (8001, .tizen)
     ]
 
     func scan(timeout: TimeInterval) async -> [TVDevice] {
-        guard let prefix = Self.localSubnetPrefix() else {
-            tvLog("Subnet probe skipped: no local IPv4 address", subsystem: "probe")
+        guard let hosts = Self.localIPv4Hosts() else {
+            tvLog("Subnet probe skipped: no usable local IPv4 network", subsystem: "probe")
             return []
         }
+
         let startedAt = Date()
-        let hosts = (1...254).map { "\(prefix).\($0)" }
         var devices: [TVDevice] = []
-        let batchSize = 32
+        let batchSize = 24
+
         for batchStart in stride(from: 0, to: hosts.count, by: batchSize) {
-            if Date().timeIntervalSince(startedAt) > timeout { break }
+            if Date().timeIntervalSince(startedAt) >= timeout { break }
             let batch = Array(hosts[batchStart..<min(batchStart + batchSize, hosts.count)])
             let batchDevices = await withTaskGroup(of: TVDevice?.self) { group in
                 for host in batch {
                     group.addTask {
-                        for candidate in Self.portKinds {
-                            if await Self.probe(host: host, port: candidate.port, timeout: 0.6) {
-                                return TVDevice(name: "TV \(host)",
-                                                host: host,
-                                                port: candidate.port,
-                                                kind: candidate.kind,
-                                                source: "scan")
+                        let openPorts = await withTaskGroup(of: (Int, DriverKind, Bool).self) { portGroup in
+                            for candidate in Self.portKinds {
+                                portGroup.addTask {
+                                    let isOpen = await Self.probe(
+                                        host: host, port: candidate.port, timeout: 0.55)
+                                    return (candidate.port, candidate.kind, isOpen)
+                                }
                             }
+                            var results: [(Int, DriverKind, Bool)] = []
+                            for await result in portGroup { results.append(result) }
+                            return results
                         }
-                        return nil
+
+                        guard let selected = Self.portKinds.first(where: { candidate in
+                            openPorts.contains { $0.0 == candidate.port && $0.2 }
+                        }) else { return nil }
+
+                        // Android TV uses 6467 for pairing and 6466 for the remote session.
+                        let reportedPort = selected.kind == .androidTV2 ? 6466 : selected.port
+                        return TVDevice(name: "TV \(host)",
+                                        host: host,
+                                        port: reportedPort,
+                                        kind: selected.kind,
+                                        source: "scan")
                     }
                 }
                 var found: [TVDevice] = []
@@ -43,7 +61,9 @@ final class SubnetProbe: @unchecked Sendable {
             }
             devices.append(contentsOf: batchDevices)
         }
-        tvLog("Subnet probe finished: \(devices.count) candidates", subsystem: "probe")
+
+        tvLog("Subnet probe finished: \(devices.count) candidates across \(hosts.count) hosts",
+              subsystem: "probe")
         return devices
     }
 
@@ -53,6 +73,7 @@ final class SubnetProbe: @unchecked Sendable {
             let connection = NWConnection(host: NWEndpoint.Host(host), port: portValue, using: .tcp)
             let stateLock = NSLock()
             var finished = false
+
             func finish(_ result: Bool) {
                 stateLock.lock()
                 let shouldResume = !finished
@@ -62,6 +83,7 @@ final class SubnetProbe: @unchecked Sendable {
                 connection.cancel()
                 cont.resume(returning: result)
             }
+
             connection.stateUpdateHandler = { state in
                 switch state {
                 case .ready: finish(true)
@@ -69,37 +91,79 @@ final class SubnetProbe: @unchecked Sendable {
                 default: break
                 }
             }
-            connection.start(queue: DispatchQueue(label: "tvremote.probe"))
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { finish(false) }
+            connection.start(queue: DispatchQueue(label: "tvremote.probe.\(host).\(port)"))
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                finish(false)
+            }
         }
     }
 
-    static func localSubnetPrefix() -> String? {
+    /// Builds a bounded host list from the actual IPv4 address and netmask on Wi-Fi.
+    /// Networks larger than /22 are sampled around the device address to avoid a
+    /// potentially tens-of-thousands-host scan on mobile networks.
+    static func localIPv4Hosts() -> [String]? {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
         defer { freeifaddrs(ifaddr) }
-        var ptr: UnsafeMutablePointer<ifaddrs>? = first
-        var candidates: [String] = []
-        while let current = ptr {
-            let iface = current.pointee
-            if let sockaddrPointer = iface.ifa_addr,
-               sockaddrPointer.pointee.sa_family == UInt8(AF_INET) {
-                let name = String(cString: iface.ifa_name)
-                if name == "en0" {
-                    var address = sockaddr_in()
-                    memcpy(&address, sockaddrPointer, MemoryLayout<sockaddr_in>.size)
-                    var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-                    inet_ntop(AF_INET, &address.sin_addr, &buffer, socklen_t(INET_ADDRSTRLEN))
-                    let ip = String(cString: buffer)
-                    if ip.hasPrefix("192.168.") || ip.hasPrefix("10.") || ip.hasPrefix("172.") {
-                        candidates.append(ip)
-                    }
-                }
+
+        var pointer: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = pointer {
+            defer { pointer = current.pointee.ifa_next }
+            let interface = current.pointee
+            guard String(cString: interface.ifa_name) == "en0",
+                  let addressPointer = interface.ifa_addr,
+                  let maskPointer = interface.ifa_netmask,
+                  addressPointer.pointee.sa_family == UInt8(AF_INET),
+                  maskPointer.pointee.sa_family == UInt8(AF_INET) else { continue }
+
+            var address = sockaddr_in()
+            var netmask = sockaddr_in()
+            memcpy(&address, addressPointer, MemoryLayout<sockaddr_in>.size)
+            memcpy(&netmask, maskPointer, MemoryLayout<sockaddr_in>.size)
+
+            let ip = UInt32(bigEndian: address.sin_addr.s_addr)
+            let mask = UInt32(bigEndian: netmask.sin_addr.s_addr)
+            guard ip != 0, ip != 0x7F000001, mask != 0 else { continue }
+
+            let prefixLength = mask.nonzeroBitCount
+            let expectedMask: UInt32 = prefixLength == 0 ? 0 : (UInt32.max << (32 - prefixLength))
+            guard mask == expectedMask, prefixLength <= 30 else { continue }
+
+            let network = ip & mask
+            let broadcast = network | ~mask
+            let firstHost = network &+ 1
+            let lastHost = broadcast &- 1
+            guard firstHost <= lastHost else { continue }
+
+            let maximumHosts: UInt32 = 1022
+            let count = lastHost - firstHost + 1
+            let scanFirst: UInt32
+            let scanLast: UInt32
+            if count > maximumHosts {
+                let half = maximumHosts / 2
+                scanFirst = max(firstHost, ip > half ? ip - half : firstHost)
+                scanLast = min(lastHost, scanFirst + maximumHosts - 1)
+            } else {
+                scanFirst = firstHost
+                scanLast = lastHost
             }
-            ptr = iface.ifa_next
+
+            return (scanFirst...scanLast).map { ipv4String($0) }
         }
-        guard let ip = candidates.first else { return nil }
-        let parts = ip.split(separator: ".")
+        return nil
+    }
+
+    private static func ipv4String(_ hostOrderAddress: UInt32) -> String {
+        var address = in_addr(s_addr: hostOrderAddress.bigEndian)
+        var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+        inet_ntop(AF_INET, &address, &buffer, socklen_t(INET_ADDRSTRLEN))
+        return String(cString: buffer)
+    }
+
+    /// Kept as a compatibility helper for callers that only need a /24 prefix.
+    static func localSubnetPrefix() -> String? {
+        guard let first = localIPv4Hosts()?.first else { return nil }
+        let parts = first.split(separator: ".")
         guard parts.count == 4 else { return nil }
         return parts[0..<3].joined(separator: ".")
     }
