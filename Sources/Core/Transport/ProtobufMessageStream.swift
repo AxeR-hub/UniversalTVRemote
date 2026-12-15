@@ -85,34 +85,46 @@ final class ProtobufMessageStream: @unchecked Sendable {
         }
     }
 
-    // Android TV Remote v2 uses a four-byte, big-endian length prefix for
-    // every protobuf message. Never interpret an arbitrary TCP buffer as a
-    // complete protobuf message: TCP does not preserve message boundaries.
+    // Android TV Remote v2 uses protobuf delimited messages: a varint
+    // length followed by exactly that many protobuf bytes.
     private func extractMessage() -> [UInt8]? {
-        while buffer.count >= 4 {
-            let length = (UInt32(buffer[0]) << 24)
-                | (UInt32(buffer[1]) << 16)
-                | (UInt32(buffer[2]) << 8)
-                | UInt32(buffer[3])
+        while !buffer.isEmpty {
+            var length: UInt64 = 0
+            var shift: UInt64 = 0
+            var prefixLength = 0
+            var hasCompleteLength = false
 
-            guard length >= 1, length <= Self.maximumFrameLength else {
-                // The stream is no longer aligned with the protocol. Drop the
-                // invalid buffered data rather than retaining an unbounded buffer.
+            for byte in buffer {
+                prefixLength += 1
+                if prefixLength > 10 || (prefixLength == 10 && byte > 1) {
+                    buffer.removeAll()
+                    return nil
+                }
+                length |= UInt64(byte & 0x7F) << shift
+                if byte & 0x80 == 0 {
+                    hasCompleteLength = true
+                    break
+                }
+                shift += 7
+            }
+
+            guard hasCompleteLength else { return nil }
+            guard length >= 1, length <= UInt64(Self.maximumFrameLength) else {
                 buffer.removeAll()
                 return nil
             }
 
-            let total = 4 + Int(length)
-            guard buffer.count >= total else { return nil }
+            let totalLength = prefixLength + Int(length)
+            guard buffer.count >= totalLength else { return nil }
 
-            let payload = Array(buffer[4..<total])
-            buffer.removeFirst(total)
-
+            let payload = Array(buffer[prefixLength..<totalLength])
+            buffer.removeFirst(totalLength)
             if Protobuf.parsesCompletely(payload) {
                 return payload
             }
-            // Ignore a malformed complete frame and continue with the next one.
+            // Skip malformed complete frames and continue with the next one.
         }
         return nil
     }
+}
 }
