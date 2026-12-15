@@ -41,11 +41,10 @@ final class DiscoveryService: ObservableObject {
             }
         }
 
-        for device in probeResults {
-            if !devices.contains(where: { $0.host == device.host }) {
-                devices.append(device)
-            }
-        }
+        // Do not discard a subnet-probe result just because SSDP found another
+        // service on the same host. A television can expose DLNA and a separate
+        // remote-control protocol; deduplicate() chooses the best driver later.
+        devices.append(contentsOf: probeResults)
 
         let unique = Self.deduplicate(devices)
         foundDevices = unique
