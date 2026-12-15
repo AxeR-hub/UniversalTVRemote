@@ -29,7 +29,7 @@ jobs:
         run: xcodebuild -version
 
       - name: Run unit tests
-        timeout-minutes: 20
+        timeout-minutes: 5
         run: |
           DEVICE_ID=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')
           test -n "$DEVICE_ID"
