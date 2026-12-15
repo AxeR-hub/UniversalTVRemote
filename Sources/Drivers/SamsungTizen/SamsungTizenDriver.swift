@@ -14,7 +14,7 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
     let stateStream: AsyncStream<ConnectionState>
 
     var capabilities: Set<DriverCapability> {
-        [.dpad, .pointer, .volume, .power, .channels, .playback, .apps]
+        [.dpad, .pointer, .textInput, .volume, .power, .channels, .playback, .apps]
     }
 
     init(device: TVDevice, credentials: DriverCredentials) {
@@ -35,49 +35,79 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
     func pair(pinProvider: @escaping () async throws -> String) async throws {
         emit(.connecting)
         _ = try await openChannel()
+        connected = true
         tvLog("Tizen pairing complete", subsystem: "tizen")
         emit(.connected)
     }
 
     private func openChannel() async throws -> String {
         let name = Data("TV Remote".utf8).base64EncodedString()
-        var urlString = "ws://\(device.host):8001/api/v2/channels/samsung.remote.control?name=\(name)"
-        if let token = storedCredentials.pairingToken {
-            urlString += "&token=\(token)"
+        var candidates: [URL] = []
+        let secure = "wss://\(device.host):8002/api/v2/channels/samsung.remote.control?name=\(name)"
+        let plain = "ws://\(device.host):8001/api/v2/channels/samsung.remote.control?name=\(name)"
+        if device.port == 8001 {
+            candidates = [URL(string: plain)!, URL(string: secure)!]
+        } else {
+            candidates = [URL(string: secure)!, URL(string: plain)!]
         }
-        let channel = try await WebSocketChannel.connect(url: URL(string: urlString)!,
-                                                         acceptSelfSigned: true)
-        self.channel = channel
-
-        var eventIterator = channel.events.makeAsyncIterator()
-        while let event = await eventIterator.next() {
-            switch event {
-            case .text(let text):
-                guard let data = text.data(using: .utf8),
-                      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      object["event"] as? String == "ms.channel.connect",
-                      let payload = object["data"] as? [String: Any] else { continue }
-                let token = payload["token"] as? String
-                if let token, token != storedCredentials.pairingToken {
-                    storedCredentials.pairingToken = token
-                    await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
-                        sink?(credentials)
-                    }
-                }
-                return token ?? storedCredentials.pairingToken ?? ""
-            case .error(let message):
-                channel.close()
-                throw DriverError.connectionFailed(message)
-            case .closed:
-                throw DriverError.connectionFailed("ТВ закрыло канал")
-            default:
-                continue
+        if let token = storedCredentials.pairingToken {
+            candidates = candidates.map { url in
+                var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+                components.queryItems = (components.queryItems ?? []) + [
+                    URLQueryItem(name: "token", value: token)
+                ]
+                return components.url!
             }
         }
-        throw DriverError.connectionFailed("Нет ответа от ТВ")
+
+        var lastError: Error = DriverError.connectionFailed("Samsung WebSocket недоступен")
+        for url in candidates {
+            do {
+                let opened = try await WebSocketChannel.connect(url: url, acceptSelfSigned: true)
+                self.channel = opened
+                var eventIterator = opened.events.makeAsyncIterator()
+                while let event = await eventIterator.next() {
+                    switch event {
+                    case .text(let text):
+                        guard let data = text.data(using: .utf8),
+                              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                              object["event"] as? String == "ms.channel.connect",
+                              let payload = object["data"] as? [String: Any] else { continue }
+                        let token = payload["token"] as? String
+                        if let token, token != storedCredentials.pairingToken {
+                            storedCredentials.pairingToken = token
+                            await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
+                                sink?(credentials)
+                            }
+                        }
+                        return token ?? storedCredentials.pairingToken ?? ""
+                    case .error(let message):
+                        lastError = DriverError.connectionFailed(message)
+                        opened.close()
+                        self.channel = nil
+                        throw lastError
+                    case .closed:
+                        lastError = DriverError.connectionFailed("ТВ закрыло канал")
+                        self.channel = nil
+                        throw lastError
+                    default:
+                        continue
+                    }
+                }
+                opened.close()
+                self.channel = nil
+                lastError = DriverError.connectionFailed("Нет ответа от ТВ")
+            } catch {
+                lastError = error
+                self.channel?.close()
+                self.channel = nil
+            }
+        }
+        throw lastError
     }
 
     func connect() async throws {
+        if connected, channel != nil { return }
         emit(.connecting)
         do {
             _ = try await openChannel()
@@ -181,27 +211,23 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
     }
 
     func sendText(_ text: String) async throws {
-        guard connected else { throw DriverError.connectionFailed("Нет соединения") }
-        for character in text.uppercased() {
-            guard let keyCode = tizenCharacterKey(character) else {
-                throw DriverError.unsupported("символ «\(character)»")
-            }
-            try await sendKeyCommand("Click", dataOfCmd: keyCode)
-            try await Task.sleep(nanoseconds: 60_000_000)
-        }
-    }
-
-    private func tizenCharacterKey(_ character: Character) -> String? {
-        if character == " " { return "KEY_SPACE" }
-        if character == "-" { return "KEY_DASH" }
-        if character == "." { return "KEY_DOT" }
-        if character.isNumber, let ascii = character.asciiValue {
-            return "KEY_\(Character(UnicodeScalar(ascii)))"
-        }
-        if character.isLetter, let ascii = character.asciiValue, ascii >= 65, ascii <= 90 {
-            return "KEY_\(character)"
-        }
-        return nil
+        guard connected, let channel else { throw DriverError.connectionFailed("Нет соединения") }
+        guard !text.isEmpty else { return }
+        // Tizen's remote IME accepts UTF-8 text encoded as base64. This supports
+        // Cyrillic and other Unicode characters instead of synthesizing ASCII keys.
+        let encoded = Data(text.utf8).base64EncodedString()
+        try await channel.send(text: Self.json([
+            "method": "ms.remote.control",
+            "params": [
+                "Cmd": encoded,
+                "DataOfCmd": "base64",
+                "TypeOfRemote": "SendInputString"
+            ]
+        ]))
+        try await channel.send(text: Self.json([
+            "method": "ms.remote.control",
+            "params": ["TypeOfRemote": "SendInputEnd"]
+        ]))
     }
 
     private func tizenKeyName(_ key: RemoteKey) -> String {
