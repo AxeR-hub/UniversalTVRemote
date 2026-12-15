@@ -72,11 +72,11 @@ enum SelfSignedCertificate {
         ]
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let identity = result as? SecIdentity else {
+        guard status == errSecSuccess, let result else {
             tvLog("Unable to resolve certificate identity (OSStatus \(status))", subsystem: "security")
             return nil
         }
-        return identity
+        return result as! SecIdentity
     }
 
     static func certificateData(privateKey: SecKey, commonName: String) throws -> Data {
