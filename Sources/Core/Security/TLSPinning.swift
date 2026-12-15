@@ -8,7 +8,8 @@ enum TLSPinning {
     /// Accepts normal system-trusted certificates. For private/self-signed TV
     /// certificates, trust is established on first use and pinned by host:port.
     /// Subsequent connections must preserve the original trust mode.
-    static func verify(serverTrust: SecTrust, host: String, port: Int) -> Bool {
+    static func verify(serverTrust: SecTrust, host: String, port: Int,
+                      onCertificateMismatch: (() -> Void)? = nil) -> Bool {
         let account = "tls.pin.\(host.lowercased()).\(port)"
 
         guard let certificate = (SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate])?.first else {
@@ -26,9 +27,13 @@ enum TLSPinning {
                 // The first connection had a publicly/system-trusted chain.
                 // Do not later accept a self-signed certificate as a fallback.
                 var trustError: CFError?
-                return SecTrustEvaluateWithError(serverTrust, &trustError)
+                let trusted = SecTrustEvaluateWithError(serverTrust, &trustError)
+                if !trusted { onCertificateMismatch?() }
+                return trusted
             }
-            return constantTimeEqual(pinned, fingerprint)
+            let matches = constantTimeEqual(pinned, fingerprint)
+            if !matches { onCertificateMismatch?() }
+            return matches
         }
 
         var trustError: CFError?
