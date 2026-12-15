@@ -37,11 +37,15 @@ enum DriverKind: String, Codable, CaseIterable, Identifiable {
     }
 
     func normalizedPairingCode(_ value: String) -> String {
-        let hexadecimal = value.uppercased().filter { character in
-            guard let ascii = character.asciiValue else { return false }
-            return (48...57).contains(ascii) || (65...70).contains(ascii)
+        guard pairingCodeLength > 0 else { return "" }
+        let candidate = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard candidate.utf8.count == pairingCodeLength,
+              candidate.utf8.allSatisfy({ byte in
+                  (48...57).contains(byte) || (65...70).contains(byte)
+              }) else {
+            return ""
         }
-        return String(hexadecimal.prefix(pairingCodeLength))
+        return candidate
     }
 
     var pairingHint: String {
