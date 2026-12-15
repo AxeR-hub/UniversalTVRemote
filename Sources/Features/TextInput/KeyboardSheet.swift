@@ -6,32 +6,34 @@ struct PinInputView: View {
     var onCancel: () -> Void
     @State private var pin = ""
 
+    private var normalizedPin: String { kind.normalizedPairingCode(pin) }
+    private var isValid: Bool { normalizedPin.count == kind.pairingCodeLength }
+
     var body: some View {
         VStack(spacing: 10) {
             Text("Введите код с экрана телевизора")
                 .font(.subheadline)
+            Text("Ровно \(kind.pairingCodeLength) символа: 0–9, A–F")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             TextField("PIN", text: $pin)
                 .keyboardType(.asciiCapable)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .multilineTextAlignment(.center)
                 .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 160)
+                .frame(maxWidth: 180)
             HStack(spacing: 12) {
                 Button("Отмена", role: .destructive, action: onCancel)
                     .buttonStyle(.bordered)
                 Button("Подключить") {
-                    onSubmit(pin)
+                    onSubmit(normalizedPin)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(pin.count != kind.pairingCodeLength)
+                .disabled(!isValid)
             }
         }
         .padding(.horizontal)
-        .onChange(of: pin) { newValue in
-            let normalized = kind.normalizedPairingCode(newValue)
-            if normalized != newValue { pin = normalized }
-        }
     }
 }
 
