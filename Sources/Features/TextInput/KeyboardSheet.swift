@@ -48,11 +48,9 @@ struct PairingPromptView: View {
 }
 
 struct KeyboardSheet: View {
-    let hasLiveInput: Bool
     var onSubmit: (String, Bool) -> Void
 
     @State private var text = ""
-    @State private var sentCount = 0
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -62,49 +60,38 @@ struct KeyboardSheet: View {
             TextField("Текст…", text: $text)
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal)
-                .onSubmit {
-                    onSubmit(text, true)
-                    text = ""
-                }
-            if hasLiveInput {
-                Toggle(isOn: .constant(true)) {
-                    Text("Отправляется по мере набора")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .disabled(true)
+                .onSubmit { send(pressEnter: true) }
+
+            Text("Введите текст и отправьте его на телевизор. Можно исправить текст до отправки.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
                 .padding(.horizontal)
-            }
+
             HStack(spacing: 12) {
-                if !hasLiveInput {
-                    Button("Отправить текст") {
-                        onSubmit(text, false)
-                        text = ""
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(text.isEmpty)
+                Button("Отправить текст") {
+                    send(pressEnter: false)
                 }
-                Button(hasLiveInput ? "Enter" : "Отправить + Enter") {
-                    onSubmit(hasLiveInput ? "" : text, true)
-                    text = ""
+                .buttonStyle(.bordered)
+                .disabled(text.isEmpty)
+
+                Button("Отправить + Enter") {
+                    send(pressEnter: true)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(text.isEmpty && !hasLiveInput)
+                .disabled(text.isEmpty)
             }
             Button("Закрыть") { dismiss() }
                 .buttonStyle(.borderless)
             Spacer()
         }
         .padding(.top, 24)
-        .onChange(of: text) { newValue in
-            guard hasLiveInput else { return }
-            defer { sentCount = newValue.count }
-            guard newValue.count > sentCount else { return }
-            let addition = String(newValue.suffix(newValue.count - sentCount))
-            if !addition.isEmpty {
-                onSubmit(addition, false)
-            }
-        }
+    }
+
+    private func send(pressEnter: Bool) {
+        guard !text.isEmpty else { return }
+        onSubmit(text, pressEnter)
+        text = ""
     }
 }
 
