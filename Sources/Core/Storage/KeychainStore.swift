@@ -81,14 +81,14 @@ enum KeychainStore {
         let query: [String: Any] = [
             kSecClass as String: kSecClassKey,
             kSecAttrApplicationTag as String: tagData,
-            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA
         ]
         SecItemDelete(query as CFDictionary)
         let add: [String: Any] = [
             kSecValueRef as String: key,
             kSecClass as String: kSecClassKey,
             kSecAttrApplicationTag as String: tagData,
-            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
         ]
         let status = SecItemAdd(add as CFDictionary, nil)
@@ -101,7 +101,7 @@ enum KeychainStore {
         let query: [String: Any] = [
             kSecClass as String: kSecClassKey,
             kSecAttrApplicationTag as String: Data(tag.utf8),
-            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
             kSecReturnRef as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
