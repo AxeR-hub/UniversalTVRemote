@@ -1,10 +1,18 @@
 import Foundation
 import Security
 
-enum CertificateError: Error {
+enum CertificateError: LocalizedError {
     case keyGenerationFailed
     case signingFailed
-    case identityCreationFailed
+    case identityCreationFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .keyGenerationFailed: return "Не удалось создать RSA-ключ"
+        case .signingFailed: return "Не удалось сформировать X.509 сертификат"
+        case .identityCreationFailed(let reason): return "Не удалось создать TLS identity: \(reason)"
+        }
+    }
 }
 
 enum SelfSignedCertificate {
@@ -34,20 +42,22 @@ enum SelfSignedCertificate {
 
         guard let certificate = SecCertificateCreateWithData(nil, certificateData as CFData) else {
             KeychainStore.deletePrivateKey(tag: keyTag)
-            throw CertificateError.identityCreationFailed
+            throw CertificateError.identityCreationFailed("SecCertificateCreateWithData вернул nil")
         }
-        guard let identity = identity(certificate: certificate, privateKeyTag: keyTag) else {
+        do {
+            let identity = try identity(certificate: certificate, privateKeyTag: keyTag)
+            return (identity, certificateData)
+        } catch {
             KeychainStore.removeCertificate(data: certificateData)
             KeychainStore.deletePrivateKey(tag: keyTag)
-            throw CertificateError.identityCreationFailed
+            throw error
         }
-        return (identity, certificateData)
     }
 
-    /// Adds the certificate to Keychain and resolves the identity formed by
-    /// its public-key hash and the matching private key's application label.
+    /// Adds the certificate and resolves the iOS Keychain identity that
+    /// pairs its public-key hash with the tagged private key.
     static func identity(certificate: SecCertificate,
-                         privateKeyTag: String) -> SecIdentity? {
+                         privateKeyTag: String) throws -> SecIdentity {
         let label = "UniversalTVRemote.\(privateKeyTag)"
         let addCertificate: [String: Any] = [
             kSecClass as String: kSecClassCertificate,
@@ -56,15 +66,17 @@ enum SelfSignedCertificate {
         ]
         let addStatus = SecItemAdd(addCertificate as CFDictionary, nil)
         guard addStatus == errSecSuccess || addStatus == errSecDuplicateItem else {
-            print("TVRemote certificate add status: \\(addStatus)")
-            return nil
+            throw CertificateError.identityCreationFailed("добавление сертификата в Keychain: OSStatus \(addStatus)")
         }
 
-        guard let privateKey = KeychainStore.loadPrivateKey(tag: privateKeyTag),
-              let keyAttributes = SecKeyCopyAttributes(privateKey) as? [String: Any],
-              let applicationLabel = keyAttributes[kSecAttrApplicationLabel as String] as? Data else {
-            print("TVRemote private key/application label unavailable")
-            return nil
+        guard let privateKey = KeychainStore.loadPrivateKey(tag: privateKeyTag) else {
+            throw CertificateError.identityCreationFailed("закрытый ключ с тегом \(privateKeyTag) не найден в Keychain")
+        }
+        guard let keyAttributes = SecKeyCopyAttributes(privateKey) as? [String: Any] else {
+            throw CertificateError.identityCreationFailed("SecKeyCopyAttributes не вернул атрибуты закрытого ключа")
+        }
+        guard let applicationLabel = keyAttributes[kSecAttrApplicationLabel as String] as? Data else {
+            throw CertificateError.identityCreationFailed("у закрытого ключа отсутствует kSecAttrApplicationLabel")
         }
 
         let certificateQuery: [String: Any] = [
@@ -75,18 +87,21 @@ enum SelfSignedCertificate {
         ]
         var certificateResult: CFTypeRef?
         let certificateStatus = SecItemCopyMatching(certificateQuery as CFDictionary, &certificateResult)
-        guard certificateStatus == errSecSuccess,
-              let certificateAttributes = certificateResult as? [String: Any],
-              let issuer = certificateAttributes[kSecAttrIssuer as String] as? Data,
-              let serialNumber = certificateAttributes[kSecAttrSerialNumber as String] as? Data,
-              let publicKeyHash = certificateAttributes[kSecAttrPublicKeyHash as String] as? Data else {
-            print("TVRemote certificate attribute lookup status: \\(certificateStatus)")
-            return nil
+        guard certificateStatus == errSecSuccess else {
+            throw CertificateError.identityCreationFailed("чтение атрибутов сертификата: OSStatus \(certificateStatus)")
         }
-
+        guard let certificateAttributes = certificateResult as? [String: Any] else {
+            throw CertificateError.identityCreationFailed("Keychain вернул неверный формат атрибутов сертификата")
+        }
+        guard let issuer = certificateAttributes[kSecAttrIssuer as String] as? Data,
+              let serialNumber = certificateAttributes[kSecAttrSerialNumber as String] as? Data else {
+            throw CertificateError.identityCreationFailed("в Keychain-сертификате отсутствуют issuer/serialNumber")
+        }
+        guard let publicKeyHash = certificateAttributes[kSecAttrPublicKeyHash as String] as? Data else {
+            throw CertificateError.identityCreationFailed("Keychain не вернул kSecAttrPublicKeyHash сертификата")
+        }
         guard publicKeyHash == applicationLabel else {
-            print("TVRemote certificate/private-key public-key hash mismatch")
-            return nil
+            throw CertificateError.identityCreationFailed("хэш открытого ключа сертификата не совпадает с application label закрытого ключа")
         }
 
         let labelQuery: [String: Any] = [
@@ -97,12 +112,10 @@ enum SelfSignedCertificate {
         ]
         var identityResult: CFTypeRef?
         let labelStatus = SecItemCopyMatching(labelQuery as CFDictionary, &identityResult)
-        if labelStatus == errSecSuccess, let identityResult {
-            return identityResult as! SecIdentity
+        if labelStatus == errSecSuccess, let identity = identityResult as? SecIdentity {
+            return identity
         }
 
-        // On iOS the identity is synthesized from the certificate and matching
-        // private key. A persistent-reference query forces that synthesis.
         let persistentQuery: [String: Any] = [
             kSecClass as String: kSecClassIdentity,
             kSecAttrIssuer as String: issuer,
@@ -113,8 +126,7 @@ enum SelfSignedCertificate {
         var persistentResult: CFTypeRef?
         let persistentStatus = SecItemCopyMatching(persistentQuery as CFDictionary, &persistentResult)
         guard persistentStatus == errSecSuccess else {
-            print("TVRemote identity persistent lookup statuses: label=\\(labelStatus), persistent=\\(persistentStatus)")
-            return nil
+            throw CertificateError.identityCreationFailed("поиск persistent identity: label OSStatus \(labelStatus), persistent OSStatus \(persistentStatus)")
         }
 
         let identityQuery: [String: Any] = [
@@ -126,11 +138,13 @@ enum SelfSignedCertificate {
         ]
         var result: CFTypeRef?
         let status = SecItemCopyMatching(identityQuery as CFDictionary, &result)
-        guard status == errSecSuccess, let result else {
-            print("TVRemote identity reference lookup status: \\(status)")
-            return nil
+        guard status == errSecSuccess else {
+            throw CertificateError.identityCreationFailed("получение SecIdentity: OSStatus \(status)")
         }
-        return result as! SecIdentity
+        guard let identity = result as? SecIdentity else {
+            throw CertificateError.identityCreationFailed("Keychain вернул объект, который не является SecIdentity")
+        }
+        return identity
     }
 
     static func certificateData(privateKey: SecKey, commonName: String) throws -> Data {
