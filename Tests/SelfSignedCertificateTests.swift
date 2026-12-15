@@ -83,11 +83,10 @@ final class SelfSignedCertificateTests: XCTestCase {
             commonName: "TVRemote-DER-Diagnostic"
         )
 
-        if let workspace = ProcessInfo.processInfo.environment["GITHUB_WORKSPACE"] {
-            let directory = URL(fileURLWithPath: workspace).appendingPathComponent("build", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try der.write(to: directory.appendingPathComponent("GeneratedCertificate.der"), options: .atomic)
-        }
+        let attachment = XCTAttachment(data: der, uniformTypeIdentifier: "public.data")
+        attachment.name = "GeneratedCertificate.der"
+        attachment.lifetime = .keepAlways
+        add(attachment)
 
         XCTAssertNotNil(
             SecCertificateCreateWithData(nil, der as CFData),
