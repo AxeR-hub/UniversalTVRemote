@@ -12,6 +12,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,10 +27,11 @@ jobs:
         run: xcodebuild -version
 
       - name: Run unit tests
+        timeout-minutes: 20
         run: |
           DEVICE_ID=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')
           test -n "$DEVICE_ID"
-          xcodebuild test -project UniversalTVRemote.xcodeproj -scheme UniversalTVRemote -destination "platform=iOS Simulator,id=$DEVICE_ID" CODE_SIGNING_ALLOWED=NO
+          xcodebuild test -project UniversalTVRemote.xcodeproj -scheme UniversalTVRemote -destination "platform=iOS Simulator,id=$DEVICE_ID" -parallel-testing-enabled NO -destination-timeout 120 CODE_SIGNING_ALLOWED=NO
 
       - name: Archive (unsigned)
         run: |
@@ -44,7 +46,8 @@ jobs:
 
       - name: Package IPA
         run: |
-          APP=$(find build -type d -name '*.app' -maxdepth 6 | head -1)
+          APP="build/UniversalTVRemote.xcarchive/Products/Applications/UniversalTVRemote.app"
+          test -d "$APP"
           echo "App bundle: $APP"
           mkdir -p Payload
           cp -R "$APP" Payload/
