@@ -111,8 +111,9 @@ enum KeychainStore {
         ]
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let result else { return nil }
-        return result as? SecKey
+        guard status == errSecSuccess, let result,
+              CFGetTypeID(result) == SecKeyGetTypeID() else { return nil }
+        return unsafeBitCast(result, to: SecKey.self)
     }
 
     static func deletePrivateKey(tag: String) {
