@@ -170,7 +170,7 @@ final class RemoteViewModel: ObservableObject {
             } catch {
                 // A TV may close an idle Remote v2 session. Re-negotiate once
                 // and retry the user's key rather than leaving the remote unusable.
-                if Self.shouldReconnect(after: error, driver: driver) {
+                if Self.shouldReconnect(after: error, connectionState: driver.state) {
                     do {
                         tvLog("Key command found a stale session; reconnecting once", subsystem: "remote")
                         try await driver.connect()
@@ -307,11 +307,11 @@ final class RemoteViewModel: ObservableObject {
         }
     }
 
-    private static func shouldReconnect(after error: Error, driver: TVDeviceDriver) -> Bool {
+    static func shouldReconnect(after error: Error, connectionState: ConnectionState) -> Bool {
         // Drivers mark their state failed/disconnected when the transport drops.
         // Also recognize common Network.framework / URLSession errors, whose
         // localized descriptions are not consistently Russian across iOS.
-        if !driver.state.isUsable { return true }
+        if !connectionState.isUsable { return true }
         let message = error.localizedDescription.lowercased()
         let transportHints = [
             "нет соединения", "connection", "socket", "network",
