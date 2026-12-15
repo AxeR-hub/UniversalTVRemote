@@ -18,16 +18,20 @@ struct RemoteView: View {
             DarkBackdrop()
 
             VStack(spacing: 14) {
-                searchBar
-                cornerRow
-                Spacer(minLength: 8)
-                padArea
-                Spacer(minLength: 8)
-                utilityRow
-                if model.hasPlayback || model.hasChannels {
-                    secondaryRow
+                if model.device.kind == .dlna {
+                    dlnaView
+                } else {
+                    searchBar
+                    cornerRow
+                    Spacer(minLength: 8)
+                    padArea
+                    Spacer(minLength: 8)
+                    utilityRow
+                    if model.hasPlayback || model.hasChannels {
+                        secondaryRow
+                    }
+                    dock
                 }
-                dock
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -55,6 +59,74 @@ struct RemoteView: View {
             await model.start()
         }
         .onDisappear { model.stop() }
+    }
+
+    private var dlnaView: some View {
+        VStack(spacing: 24) {
+            HStack {
+                Button {
+                    dismiss()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "chevron.left")
+                        Circle().fill(phaseColor).frame(width: 7, height: 7)
+                        Text(model.device.displayName)
+                            .font(.system(.footnote, design: .rounded))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(.white.opacity(0.8))
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                deviceMenu
+            }
+
+            Spacer(minLength: 20)
+
+            Text("Управление мультимедиа")
+                .font(.system(.headline, design: .rounded))
+                .foregroundStyle(.white.opacity(0.85))
+
+            HStack(spacing: 18) {
+                GlassCircleButton(systemImage: RemoteKey.rewind.symbolName,
+                                  pointSize: 17, diameter: 54,
+                                  action: { model.press(.rewind) })
+                GlassCircleButton(systemImage: RemoteKey.playPause.symbolName,
+                                  pointSize: 20, diameter: 68, glowing: true,
+                                  action: { model.press(.playPause) })
+                GlassCircleButton(systemImage: RemoteKey.stop.symbolName,
+                                  pointSize: 17, diameter: 54,
+                                  action: { model.press(.stop) })
+                GlassCircleButton(systemImage: RemoteKey.fastForward.symbolName,
+                                  pointSize: 17, diameter: 54,
+                                  action: { model.press(.fastForward) })
+            }
+
+            if model.hasAbsoluteVolume {
+                HStack(spacing: 12) {
+                    Image(systemName: "speaker.fill")
+                        .foregroundStyle(.white.opacity(0.7))
+                    Slider(value: Binding(
+                        get: { Double(model.volumePercent ?? 30) },
+                        set: { model.setVolume(percent: Int($0)) }
+                    ), in: 0...100)
+                    .tint(.blue)
+                }
+                .padding(.horizontal, 24)
+            }
+
+            if case .failed(let message) = model.phase {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+            } else if case .connecting = model.phase {
+                ProgressView("Подключение…")
+                    .tint(.white)
+            }
+
+            Spacer(minLength: 20)
+        }
     }
 
     private var searchBar: some View {
@@ -148,13 +220,17 @@ struct RemoteView: View {
                 }
             }
             Section {
-                Button("Ввести текст") { showKeyboard = true }
+                if model.hasTextInput {
+                    Button("Ввести текст") { showKeyboard = true }
+                }
                 Button("Диагностика сети") { showDiagnostics = true }
                 Button("Переподключить") {
                     Task { await model.connect() }
                 }
-                Button("Сопряжение заново", role: .destructive) {
-                    Task { await model.pair() }
+                if model.device.kind != .dlna {
+                    Button("Сопряжение заново", role: .destructive) {
+                        Task { await model.pair() }
+                    }
                 }
             }
         } label: {
