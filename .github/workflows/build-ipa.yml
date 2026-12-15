@@ -5,11 +5,11 @@ on:
     branches: [main, "fix/**"]
   workflow_dispatch:
 
-# Only the newest commit on a branch needs a full validation run.
-# Cancel stale queued/running runs so the final release candidate gets a runner.
+# Push CI cancels stale runs. A manually dispatched release-candidate check
+# gets its own non-cancelling group and verifies that the branch HEAD is unchanged.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-release2
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && 'release-candidate' || 'push-ci' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   build:
@@ -47,6 +47,15 @@ jobs:
             CODE_SIGNING_ALLOWED=YES \
             CODE_SIGNING_REQUIRED=YES \
             CODE_SIGN_IDENTITY="-"
+
+      - name: Verify release candidate SHA
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git fetch --no-tags origin "$GITHUB_REF"
+          REMOTE_SHA="$(git rev-parse FETCH_HEAD)"
+          echo "Checked out: $GITHUB_SHA"
+          echo "Branch HEAD: $REMOTE_SHA"
+          test "$GITHUB_SHA" = "$REMOTE_SHA"
 
       - name: Upload XCTest results
         if: failure()
