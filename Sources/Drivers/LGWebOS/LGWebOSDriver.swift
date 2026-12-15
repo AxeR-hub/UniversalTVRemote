@@ -54,6 +54,14 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     }
 
     func pair(pinProvider: @escaping () async throws -> String) async throws {
+        // Clear the saved client key for an explicit re-pair so webOS presents
+        // a fresh approval request instead of silently reusing the old key.
+        await disconnect()
+        storedCredentials.clientKey = nil
+        await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
+            sink?(credentials)
+        }
+
         emit(.connecting)
         _ = try await openRegistered()
         connected = true
