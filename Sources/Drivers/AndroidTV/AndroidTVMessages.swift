@@ -217,7 +217,8 @@ enum AndroidTVMessages {
                       let sub = reader.readLengthDelimited() else { return false }
                 result.payloadField = field
                 var subReader = Protobuf.Reader(sub)
-                while let (subField, subWire) = subReader.readTag() {
+                while !subReader.isAtEnd {
+                    guard let (subField, subWire) = subReader.readTag() else { return false }
                     if subField == 1, subWire == .lengthDelimited,
                        let name = subReader.readLengthDelimited(),
                        let text = String(data: Data(name), encoding: .utf8) {
@@ -250,7 +251,8 @@ enum AndroidTVMessages {
             guard wire == .lengthDelimited, let sub = reader.readLengthDelimited() else { return false }
             result.payloadField = field
             var subReader = Protobuf.Reader(sub)
-            while let (subField, subWire) = subReader.readTag() {
+            while !subReader.isAtEnd {
+                guard let (subField, subWire) = subReader.readTag() else { return false }
                 switch (field, subField) {
                 case (AndroidTVRemoteField.remoteError, 1):
                     guard subWire == .varint, let value = subReader.readVarint() else { return false }
