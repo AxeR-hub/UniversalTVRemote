@@ -160,6 +160,9 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             guard activeFeatures & 2 != 0 else {
                 throw DriverError.unsupported("Android TV не объявил поддержку команд пульта")
             }
+            guard activeFeatures & 4 != 0 else {
+                throw DriverError.unsupported("Android TV не объявил поддержку клавиатурного ввода IME")
+            }
 
             try await socket.send(AndroidTVMessages.framed(
                 AndroidTVMessages.remoteConfigureResponse(features: activeFeatures)))
@@ -268,10 +271,8 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             selectionStart: imeSelectionStart,
             selectionEnd: imeSelectionEnd
         ))
-        let cursor = Int32(text.utf16.count)
-        imeSelectionStart += cursor
-        imeSelectionEnd = imeSelectionStart
-        imeCounter += 1
+        // The TV owns the text counter and selection state. They are refreshed
+        // from its IME status notifications; do not guess/increment them locally.
     }
 
     func pressEnter() async throws {
