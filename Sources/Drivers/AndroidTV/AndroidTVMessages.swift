@@ -75,28 +75,27 @@ enum AndroidTVPairingField {
 }
 
 enum AndroidTVRemoteField {
-    static let protocolVersion = 1
-    static let remoteStart = 2
-    static let remoteStartAck = 3
-    static let remoteStop = 4
-    static let remoteStopAck = 5
-    static let remoteConfigure = 6
-    static let remoteConfigureAck = 7
-    static let remoteMenuData = 12
-    static let remoteButtonPress = 15
-    static let remoteButtonPressAck = 16
-    static let remoteButtonRelease = 17
-    static let remoteButtonReleaseAck = 18
-    static let remoteError = 19
-    static let remotePing = 20
-    static let remotePingAck = 21
-    static let remoteSetActive = 22
-    static let remoteImeKeyCode = 24
-    static let remoteImeBuffer = 26
+    static let remoteConfigure = 1
+    static let remoteSetActive = 2
+    static let remoteError = 3
+    static let remotePingRequest = 8
+    static let remotePingResponse = 9
+    static let remoteKeyInject = 10
+    static let remoteImeKeyInject = 20
+    static let remoteImeBatchEdit = 21
+    static let remoteImeShowRequest = 22
     static let remoteVoiceBegin = 30
     static let remoteVoicePayload = 31
     static let remoteVoiceEnd = 32
-    static let remoteAppLinkLaunchRequest = 34
+    static let remoteStart = 40
+    static let remoteSetVolumeLevel = 50
+    static let remoteAppLinkLaunchRequest = 90
+}
+
+enum AndroidTVRemoteDirection {
+    static let startLong: Int32 = 1
+    static let endLong: Int32 = 2
+    static let short: Int32 = 3
 }
 
 enum AndroidTVMessages {
@@ -179,54 +178,49 @@ enum AndroidTVMessages {
         return bytes
     }
 
-    static func remoteStart(deviceName: String) -> Data {
-        var payload = Protobuf.string(field: 1, deviceName)
-        payload += Protobuf.int32(field: 3, 1920)
-        payload += Protobuf.int32(field: 4, 1080)
-        return Data(Protobuf.message(field: AndroidTVRemoteField.remoteStart, payload))
+    static func remoteConfigureResponse(features: Int32) -> Data {
+        let deviceInfo = Protobuf.int32(field: 3, 1)
+            + Protobuf.string(field: 4, "1")
+            + Protobuf.string(field: 5, "atvremote")
+            + Protobuf.string(field: 6, "1.0.0")
+        let payload = Protobuf.int32(field: 1, features)
+            + Protobuf.message(field: 2, deviceInfo)
+        return Data(Protobuf.message(field: AndroidTVRemoteField.remoteConfigure, payload))
     }
 
-    static func remoteSetActive() -> Data {
-        Data(Protobuf.message(field: AndroidTVRemoteField.remoteSetActive, [0x08, 0x01]))
+    static func remoteSetActiveResponse(features: Int32) -> Data {
+        Data(Protobuf.message(
+            field: AndroidTVRemoteField.remoteSetActive,
+            Protobuf.int32(field: 1, features)))
     }
 
-    static func remoteButtonPress(keyCode: Int32) -> Data {
-        let payload = Protobuf.int32(field: 1, keyCode) + Protobuf.int32(field: 2, AndroidTVKeyAction.down)
-        return Data(Protobuf.message(field: AndroidTVRemoteField.remoteButtonPress, payload))
+    static func remoteKeyInject(keyCode: Int32, direction: Int32 = AndroidTVRemoteDirection.short) -> Data {
+        let payload = Protobuf.int32(field: 1, keyCode)
+            + Protobuf.int32(field: 2, direction)
+        return Data(Protobuf.message(field: AndroidTVRemoteField.remoteKeyInject, payload))
     }
 
-    static func remoteButtonRelease(keyCode: Int32) -> Data {
-        let payload = Protobuf.int32(field: 1, keyCode) + Protobuf.int32(field: 2, AndroidTVKeyAction.up)
-        return Data(Protobuf.message(field: AndroidTVRemoteField.remoteButtonRelease, payload))
+    static func remoteImeBatchEdit(_ text: String, imeCounter: Int32 = 0, fieldCounter: Int32 = 0) -> Data {
+        let textObject = Protobuf.int32(field: 1, Int32(text.count))
+            + Protobuf.int32(field: 2, Int32(text.count))
+            + Protobuf.string(field: 3, text)
+        let editInfo = Protobuf.int32(field: 1, 1) + Protobuf.message(field: 2, textObject)
+        let batch = Protobuf.int32(field: 1, imeCounter)
+            + Protobuf.int32(field: 2, fieldCounter)
+            + Protobuf.message(field: 3, editInfo)
+        return Data(Protobuf.message(field: AndroidTVRemoteField.remoteImeBatchEdit, batch))
     }
 
-    static func remoteImeBuffer(_ text: String) -> Data {
-        Data(Protobuf.message(field: AndroidTVRemoteField.remoteImeBuffer, Protobuf.string(field: 1, text)))
+    static func remoteAppLinkLaunchRequest(appLink: String) -> Data {
+        Data(Protobuf.message(
+            field: AndroidTVRemoteField.remoteAppLinkLaunchRequest,
+            Protobuf.string(field: 1, appLink)))
     }
 
-    static func remoteImeKeyCode(_ code: Int32) -> Data {
-        Data(Protobuf.message(field: AndroidTVRemoteField.remoteImeKeyCode, Protobuf.int32(field: 1, code)))
-    }
-
-    static func remoteVoiceBegin(dataLength: Int32) -> Data {
-        Data(Protobuf.message(field: AndroidTVRemoteField.remoteVoiceBegin, Protobuf.int32(field: 1, dataLength)))
-    }
-
-    static func remoteVoicePayload(_ chunk: [UInt8]) -> Data {
-        Data(Protobuf.message(field: AndroidTVRemoteField.remoteVoicePayload, Protobuf.bytes(field: 1, chunk)))
-    }
-
-    static func remoteVoiceEnd() -> Data {
-        Data(Protobuf.message(field: AndroidTVRemoteField.remoteVoiceEnd, []))
-    }
-
-    static func remoteAppLinkLaunchRequest(packageName: String) -> Data {
-        Data(Protobuf.message(field: AndroidTVRemoteField.remoteAppLinkLaunchRequest,
-                              Protobuf.string(field: 1, packageName)))
-    }
-
-    static func remotePing() -> Data {
-        Data(Protobuf.message(field: AndroidTVRemoteField.remotePing, []))
+    static func remotePingResponse(value: Int32) -> Data {
+        Data(Protobuf.message(
+            field: AndroidTVRemoteField.remotePingResponse,
+            Protobuf.int32(field: 1, value)))
     }
 
     struct PairingMessage {
@@ -274,34 +268,36 @@ enum AndroidTVMessages {
 
     struct RemoteMessage {
         var payloadField = 0
+        var featureMask: Int32?
+        var pingValue: Int32?
+        var started: Bool?
         var errorCode: Int32?
-        var keyCode: Int32?
     }
 
     static func parseRemote(_ bytes: [UInt8]) -> RemoteMessage? {
         var reader = Protobuf.Reader(bytes)
         var result = RemoteMessage()
         let ok = reader.forEachField { reader, field, wire in
-            if field == AndroidTVRemoteField.protocolVersion {
-                return reader.skip(wire: wire)
-            }
             guard wire == .lengthDelimited, let sub = reader.readLengthDelimited() else { return false }
             result.payloadField = field
             var subReader = Protobuf.Reader(sub)
             while !subReader.isAtEnd {
                 guard let (subField, subWire) = subReader.readTag() else { return false }
                 switch (field, subField) {
+                case (AndroidTVRemoteField.remoteConfigure, 1):
+                    guard subWire == .varint, let value = subReader.readVarint() else { return false }
+                    result.featureMask = Int32(truncatingIfNeeded: value)
+                case (AndroidTVRemoteField.remotePingRequest, 1):
+                    guard subWire == .varint, let value = subReader.readVarint() else { return false }
+                    result.pingValue = Int32(truncatingIfNeeded: value)
+                case (AndroidTVRemoteField.remoteStart, 1):
+                    guard subWire == .varint, let value = subReader.readVarint() else { return false }
+                    result.started = value != 0
                 case (AndroidTVRemoteField.remoteError, 1):
                     guard subWire == .varint, let value = subReader.readVarint() else { return false }
                     result.errorCode = Int32(truncatingIfNeeded: value)
-                case (AndroidTVRemoteField.remoteButtonPress, 1),
-                     (AndroidTVRemoteField.remoteButtonRelease, 1):
-                    guard subWire == .varint, let value = subReader.readVarint() else { return false }
-                    result.keyCode = Int32(truncatingIfNeeded: value)
                 default:
-                    if !subReader.skip(wire: subWire) {
-                        return false
-                    }
+                    if !subReader.skip(wire: subWire) { return false }
                 }
             }
             return true
@@ -309,10 +305,4 @@ enum AndroidTVMessages {
         return ok ? result : nil
     }
 
-    static func pairingSecret(clientName: String, serverName: String, pin: String, reversedOrder: Bool = false) -> [UInt8] {
-        let parts = reversedOrder
-            ? Array(serverName.utf8) + Array(clientName.utf8) + Array(pin.utf8)
-            : Array(clientName.utf8) + Array(serverName.utf8) + Array(pin.utf8)
-        return [UInt8](SHA256.hash(data: Data(parts)))
-    }
 }
