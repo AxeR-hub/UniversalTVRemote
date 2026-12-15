@@ -96,8 +96,8 @@ final class AndroidTVMessagesTests: XCTestCase {
         ))
 
         let parsed = try! XCTUnwrap(AndroidTVMessages.parseRemote(message))
-        XCTAssertEqual(parsed.imeCounter, 23)
-        XCTAssertEqual(parsed.imeFieldCounter, 17)
+        XCTAssertEqual(parsed.imeFieldCounter, 23)
+        XCTAssertEqual(parsed.imeCounter, 17)
         XCTAssertEqual(parsed.selectionStart, 2)
         XCTAssertEqual(parsed.selectionEnd, 3)
     }
