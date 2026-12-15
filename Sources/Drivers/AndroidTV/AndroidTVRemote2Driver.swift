@@ -12,6 +12,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     private var imeFieldCounter: Int32 = 0
     private var imeSelectionStart: Int32 = 0
     private var imeSelectionEnd: Int32 = 0
+    private let imeStateLock = NSLock()
     private let clientName: String
 
     private let stateLock = NSLock()
@@ -141,6 +142,13 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             throw DriverError.pairingFailed("Нет сохранённого сертификата — выполните сопряжение")
         }
 
+        imeStateLock.lock()
+        imeCounter = 0
+        imeFieldCounter = 0
+        imeSelectionStart = 0
+        imeSelectionEnd = 0
+        imeStateLock.unlock()
+
         emit(.connecting)
         tvLog("Remote v2 connect: host=\(device.host), port=6466", subsystem: "androidtv2")
         let socket = TLSSocketConnection(host: device.host, port: 6466, identity: identity)
@@ -203,15 +211,21 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 
     private func handleRemoteMessage(_ bytes: [UInt8]) {
         guard let message = AndroidTVMessages.parseRemote(bytes) else { return }
+        imeStateLock.lock()
         if let counter = message.imeCounter { imeCounter = counter }
         if let fieldCounter = message.imeFieldCounter { imeFieldCounter = fieldCounter }
         if let start = message.selectionStart { imeSelectionStart = start }
         if let end = message.selectionEnd { imeSelectionEnd = end }
+        let currentFieldCounter = imeFieldCounter
+        let currentCounter = imeCounter
+        let currentSelectionStart = imeSelectionStart
+        let currentSelectionEnd = imeSelectionEnd
+        imeStateLock.unlock()
 
         if message.payloadField == AndroidTVRemoteField.remoteImeKeyInject ||
            message.payloadField == AndroidTVRemoteField.remoteImeShowRequest {
             tvLog(
-                "IME focus: field=\(imeFieldCounter), textCounter=\(imeCounter), selection=\(imeSelectionStart)...\(imeSelectionEnd)",
+                "IME focus: field=\(currentFieldCounter), textCounter=\(currentCounter), selection=\(currentSelectionStart)...\(currentSelectionEnd)",
                 subsystem: "androidtv2"
             )
         }
@@ -270,16 +284,22 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 
     func sendText(_ text: String) async throws {
         guard !text.isEmpty else { return }
+        imeStateLock.lock()
+        let fieldCounter = imeFieldCounter
+        let textCounter = imeCounter
+        let selectionStart = imeSelectionStart
+        let selectionEnd = imeSelectionEnd
+        imeStateLock.unlock()
         tvLog(
-            "Sending IME text: utf16Length=\(text.utf16.count), field=\(imeFieldCounter), textCounter=\(imeCounter), selection=\(imeSelectionStart)...\(imeSelectionEnd)",
+            "Sending IME text: utf16Length=\(text.utf16.count), field=\(fieldCounter), textCounter=\(textCounter), selection=\(selectionStart)...\(selectionEnd)",
             subsystem: "androidtv2"
         )
         try await sendRaw(AndroidTVMessages.remoteImeBatchEdit(
             text,
-            imeCounter: imeCounter,
-            fieldCounter: imeFieldCounter,
-            selectionStart: imeSelectionStart,
-            selectionEnd: imeSelectionEnd
+            imeCounter: textCounter,
+            fieldCounter: fieldCounter,
+            selectionStart: selectionStart,
+            selectionEnd: selectionEnd
         ))
         // The TV owns the text counter and selection state. They are refreshed
         // from its IME status notifications; do not guess/increment them locally.
