@@ -246,7 +246,7 @@ final class RemoteViewModel: ObservableObject {
             } catch {
                 // Some Android TV sets close an idle Remote v2 socket while
                 // the browser is open. Reconnect once and retry the whole input.
-                if Self.shouldReconnect(after: error, driver: driver) {
+                if Self.shouldReconnect(after: error, connectionState: driver.state) {
                     do {
                         tvLog("Text input found a stale session; reconnecting once", subsystem: "remote")
                         try await driver.connect()
@@ -291,7 +291,7 @@ final class RemoteViewModel: ObservableObject {
                 // A TV may close an idle Remote v2 session around a system
                 // transition. Recover the control channel once and retry the
                 // settings key, instead of leaving the user to reconnect.
-                if Self.shouldReconnect(after: error, driver: driver) {
+                if Self.shouldReconnect(after: error, connectionState: driver.state) {
                     do {
                         tvLog("Remote action found a stale session; reconnecting once", subsystem: "remote")
                         try await driver.connect()
