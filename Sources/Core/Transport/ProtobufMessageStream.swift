@@ -127,4 +127,3 @@ final class ProtobufMessageStream: @unchecked Sendable {
         return nil
     }
 }
-}
