@@ -53,10 +53,13 @@ enum KeychainStore {
     }
 
     static func removeCertificate(data: Data) {
-        guard let certificate = SecCertificateCreateWithData(nil, data as CFData) else { return }
+        guard let certificate = SecCertificateCreateWithData(nil, data as CFData),
+              let issuer = SecCertificateCopyNormalizedIssuerSequence(certificate),
+              let serialNumber = SecCertificateCopySerialNumberData(certificate, nil) else { return }
         let query: [String: Any] = [
             kSecClass as String: kSecClassCertificate,
-            kSecValueRef as String: certificate
+            kSecAttrIssuer as String: issuer,
+            kSecAttrSerialNumber as String: serialNumber
         ]
         SecItemDelete(query as CFDictionary)
     }
