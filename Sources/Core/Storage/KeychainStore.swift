@@ -71,7 +71,8 @@ enum KeychainStore {
         let query: [String: Any] = [
             kSecClass as String: kSecClassCertificate,
             kSecAttrIssuer as String: issuer,
-            kSecAttrSerialNumber as String: serialNumber
+            kSecAttrSerialNumber as String: serialNumber,
+            kSecUseDataProtectionKeychain as String: true
         ]
         SecItemDelete(query as CFDictionary)
     }
@@ -81,7 +82,8 @@ enum KeychainStore {
         let query: [String: Any] = [
             kSecClass as String: kSecClassKey,
             kSecAttrApplicationTag as String: tagData,
-            kSecAttrKeyType as String: kSecAttrKeyTypeRSA
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecUseDataProtectionKeychain as String: true
         ]
         SecItemDelete(query as CFDictionary)
         let add: [String: Any] = [
@@ -89,7 +91,8 @@ enum KeychainStore {
             kSecClass as String: kSecClassKey,
             kSecAttrApplicationTag as String: tagData,
             kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+            kSecUseDataProtectionKeychain as String: true
         ]
         let status = SecItemAdd(add as CFDictionary, nil)
         guard status == errSecSuccess else {
@@ -115,7 +118,8 @@ enum KeychainStore {
     static func deletePrivateKey(tag: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassKey,
-            kSecAttrApplicationTag as String: Data(tag.utf8)
+            kSecAttrApplicationTag as String: Data(tag.utf8),
+            kSecUseDataProtectionKeychain as String: true
         ]
         SecItemDelete(query as CFDictionary)
     }
