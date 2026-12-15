@@ -5,6 +5,8 @@ final class ProtobufMessageStream: @unchecked Sendable {
     private var buffer: [UInt8] = []
     private var handler: (([UInt8]) -> Void)?
     private var pendingMessages: [[UInt8]] = []
+    private var deliveryQueue: [[UInt8]] = []
+    private var isDelivering = false
     private let maximumPendingMessages = 64
     private let lock = NSLock()
 
@@ -17,11 +19,16 @@ final class ProtobufMessageStream: @unchecked Sendable {
         set {
             lock.lock()
             handler = newValue
-            let queued = newValue == nil ? [] : pendingMessages
-            if newValue != nil { pendingMessages.removeAll(keepingCapacity: true) }
+            if newValue != nil {
+                deliveryQueue.append(contentsOf: pendingMessages)
+                pendingMessages.removeAll(keepingCapacity: true)
+            }
+            let shouldDrain = newValue != nil && !isDelivering && !deliveryQueue.isEmpty
+            if shouldDrain { isDelivering = true }
             lock.unlock()
-            if let newValue {
-                for message in queued { newValue(message) }
+
+            if shouldDrain {
+                drainMessages()
             }
         }
     }
@@ -33,18 +40,24 @@ final class ProtobufMessageStream: @unchecked Sendable {
         while let message = extractMessage() {
             messages.append(message)
         }
-        let handlerCopy = handler
-        if handlerCopy == nil {
+
+        if handler == nil {
             for message in messages {
                 if pendingMessages.count == maximumPendingMessages {
                     pendingMessages.removeFirst()
                 }
                 pendingMessages.append(message)
             }
+        } else {
+            deliveryQueue.append(contentsOf: messages)
         }
+
+        let shouldDrain = handler != nil && !isDelivering && !deliveryQueue.isEmpty
+        if shouldDrain { isDelivering = true }
         lock.unlock()
-        if let handlerCopy {
-            for message in messages { handlerCopy(message) }
+
+        if shouldDrain {
+            drainMessages()
         }
     }
 
@@ -52,7 +65,24 @@ final class ProtobufMessageStream: @unchecked Sendable {
         lock.lock()
         buffer.removeAll()
         pendingMessages.removeAll()
+        deliveryQueue.removeAll()
         lock.unlock()
+    }
+
+    /// Serially drains messages outside the lock. This preserves TCP frame order
+    /// even when a frame arrives while a new handler is draining early messages.
+    private func drainMessages() {
+        while true {
+            lock.lock()
+            guard let currentHandler = handler, !deliveryQueue.isEmpty else {
+                isDelivering = false
+                lock.unlock()
+                return
+            }
+            let message = deliveryQueue.removeFirst()
+            lock.unlock()
+            currentHandler(message)
+        }
     }
 
     // Android TV Remote v2 uses a four-byte, big-endian length prefix for
