@@ -12,6 +12,7 @@ final class SpeechRecognizer: ObservableObject {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private let audioEngine = AVAudioEngine()
+    private var inputTapInstalled = false
 
     func prepare() async -> Bool {
         let micGranted = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
@@ -73,11 +74,15 @@ final class SpeechRecognizer: ObservableObject {
         inputNode.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, _ in
             request.append(buffer)
         }
+        inputTapInstalled = true
         audioEngine.prepare()
         do {
             try audioEngine.start()
         } catch {
-            inputNode.removeTap(onBus: 0)
+            if inputTapInstalled {
+                inputNode.removeTap(onBus: 0)
+                inputTapInstalled = false
+            }
             self.request = nil
             try? audioSession.setActive(false, options: .notifyOthersOnDeactivation)
             statusText = "Не удалось включить микрофон: \(error.localizedDescription)"
@@ -110,7 +115,10 @@ final class SpeechRecognizer: ObservableObject {
         if audioEngine.isRunning {
             audioEngine.stop()
         }
-        audioEngine.inputNode.removeTap(onBus: 0)
+        if inputTapInstalled {
+            audioEngine.inputNode.removeTap(onBus: 0)
+            inputTapInstalled = false
+        }
         request?.endAudio()
         recognitionTask?.cancel()
         request = nil
