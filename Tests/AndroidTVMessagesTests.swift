@@ -58,6 +58,15 @@ final class AndroidTVMessagesTests: XCTestCase {
         XCTAssertEqual(values, [3, 6])
     }
 
+    func testAndroidTVAppShortcutsUseDeepLinksInsteadOfPackageNames() {
+        XCTAssertEqual(AndroidTVRemote2Driver.appLink(for: .youtube), "https://www.youtube.com")
+        XCTAssertEqual(AndroidTVRemote2Driver.appLink(for: .netflix), "https://www.netflix.com/title")
+        XCTAssertEqual(AndroidTVRemote2Driver.appLink(for: .primeVideo), "https://app.primevideo.com")
+        XCTAssertEqual(AndroidTVRemote2Driver.appLink(for: .spotify), "spotify://")
+        XCTAssertEqual(AndroidTVRemote2Driver.appLink(for: .browser), "https://www.google.com")
+        XCTAssertNil(AndroidTVRemote2Driver.appLink(for: .settings))
+    }
+
     func testSettingsCommandUsesAndroidKeyEventNotAppLinkLaunch() {
         let expectedPayload = Protobuf.int32(field: 1, 176)
             + Protobuf.int32(field: 2, AndroidTVRemoteDirection.short)
