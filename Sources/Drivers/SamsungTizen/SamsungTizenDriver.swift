@@ -97,6 +97,13 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
                 lastError = error
                 self.channel?.close()
                 self.channel = nil
+
+                // Once a secure certificate has been pinned, never silently
+                // downgrade to the unencrypted port after a certificate change.
+                if url.scheme == "wss",
+                   KeychainStore.getString(account: "tls.pin.\\(device.host.lowercased()).8002") != nil {
+                    throw error
+                }
             }
         }
         throw lastError
