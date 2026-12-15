@@ -22,6 +22,7 @@ final class RemoteViewModel: ObservableObject {
     private var pinContinuation: CheckedContinuation<String, Error>?
     private var stateTask: Task<Void, Never>?
     private var pairingOperationInProgress = false
+    private var connectOperationInProgress = false
     private let store = DeviceStore.shared
 
     var showsPointer: Bool {
@@ -75,12 +76,15 @@ final class RemoteViewModel: ObservableObject {
     }
 
     func connect() async {
-        guard let driver else { return }
+        guard let driver, !connectOperationInProgress else { return }
+        connectOperationInProgress = true
         phase = .connecting
         do {
             try await driver.connect()
             lastAction = "Подключено"
+            connectOperationInProgress = false
         } catch {
+            connectOperationInProgress = false
             if case .pairingRequired = driver.state {
                 await startPairingIfPossible()
             } else {
