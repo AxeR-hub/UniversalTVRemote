@@ -2,14 +2,17 @@ import XCTest
 @testable import UniversalTVRemote
 
 final class DiscoveryServiceTests: XCTestCase {
+    @MainActor
     func testHostNormalizationPreservesIPv6InterfaceScope() {
         XCTAssertEqual(DiscoveryService.normalizedHost("fe80::1234%en0"), "fe80::1234%en0")
     }
 
+    @MainActor
     func testHostNormalizationRemovesIPv6URLBracketsOnly() {
         XCTAssertEqual(DiscoveryService.normalizedHost("[fe80::1234%en0]"), "fe80::1234%en0")
     }
 
+    @MainActor
     func testHostNormalizationRemovesTrailingDNSRootDot() {
         XCTAssertEqual(DiscoveryService.normalizedHost("living-room-tv.local."), "living-room-tv.local")
     }
