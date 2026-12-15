@@ -291,15 +291,13 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         let selectionEnd = imeSelectionEnd
         imeStateLock.unlock()
         tvLog(
-            "Sending IME text: utf16Length=\(text.utf16.count), field=\(fieldCounter), textCounter=\(textCounter), selection=\(selectionStart)...\(selectionEnd)",
+            "Sending IME text: utf16Length=\(text.utf16.count), field=\(fieldCounter), textCounter=\(textCounter), tvSelection=\(selectionStart)...\(selectionEnd)",
             subsystem: "androidtv2"
         )
         try await sendRaw(AndroidTVMessages.remoteImeBatchEdit(
             text,
             imeCounter: textCounter,
-            fieldCounter: fieldCounter,
-            selectionStart: selectionStart,
-            selectionEnd: selectionEnd
+            fieldCounter: fieldCounter
         ))
         // The TV owns the text counter and selection state. They are refreshed
         // from its IME status notifications; do not guess/increment them locally.
