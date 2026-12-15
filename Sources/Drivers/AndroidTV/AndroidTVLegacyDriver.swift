@@ -351,7 +351,7 @@ enum AndroidTVLegacyMessages {
     static func key(code: Int32, down: Bool) -> Data {
         let action: [UInt8] = down
             ? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, UInt8(truncatingIfNeeded: code)]
-            : [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, UInt8(truncatingIfNeeded: code)]
+            : [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, UInt8(truncatingIfNeeded: code)]
         return Data([1, 2, 0, 16] + action)
     }
 }
