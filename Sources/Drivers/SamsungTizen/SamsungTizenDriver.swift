@@ -253,6 +253,14 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
         try await sendKeyCommand("Click", dataOfCmd: "KEY_POWER")
     }
 
+    func openSettings() async throws {
+        try await sendKeyCommand("Click", dataOfCmd: "KEY_MENU")
+    }
+
+    func openQuickSettings() async throws {
+        try await sendKeyCommand("Click", dataOfCmd: "KEY_SETTINGS")
+    }
+
     func launchApp(_ shortcut: AppShortcut) async throws {
         guard connected, let channel else { throw DriverError.connectionFailed("Нет соединения") }
         try await channel.send(text: Self.json([
