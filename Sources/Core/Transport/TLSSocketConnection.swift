@@ -38,7 +38,18 @@ final class TLSSocketConnection {
             if acceptSelfSigned {
                 sec_protocol_options_set_verify_block(
                     tlsOptions.securityProtocolOptions,
-                    { _, _, complete in complete(true) },
+                    { [weak self] _, trust, complete in
+                        guard let self else {
+                            complete(false)
+                            return
+                        }
+                        let serverTrust = sec_trust_copy_ref(trust)
+                        complete(TLSPinning.verify(
+                            serverTrust: serverTrust,
+                            host: self.host,
+                            port: Int(self.port)
+                        ))
+                    },
                     queue)
             }
         }
