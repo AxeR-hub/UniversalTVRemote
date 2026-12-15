@@ -8,6 +8,8 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     private var socket: TLSSocketConnection?
     private var readerTask: Task<Void, Never>?
     private var connected = false
+    private var imeCounter: Int32 = 0
+    private var imeFieldCounter: Int32 = 0
     private let clientName: String
 
     private let stateLock = NSLock()
@@ -160,21 +162,20 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             try await socket.send(AndroidTVMessages.framed(
                 AndroidTVMessages.remoteSetActiveResponse(features: activeFeatures)))
 
-            let started = try await waitForRemoteMessage(
+            _ = try await waitForRemoteMessage(
                 frames, field: AndroidTVRemoteField.remoteStart, timeout: 10)
-            guard started.started != false else {
-                throw DriverError.connectionFailed("Android TV не запустил сеанс пульта")
-            }
 
             connected = true
             emit(.connected)
             frames.onMessage = { [weak self] bytes in
-                guard let self,
-                      let message = AndroidTVMessages.parseRemote(bytes),
-                      message.payloadField == AndroidTVRemoteField.remotePingRequest,
-                      let value = message.pingValue else { return }
-                Task {
-                    try? await self.sendRaw(AndroidTVMessages.remotePingResponse(value: value))
+                guard let self, let message = AndroidTVMessages.parseRemote(bytes) else { return }
+                if let counter = message.imeCounter { self.imeCounter = counter }
+                if let fieldCounter = message.imeFieldCounter { self.imeFieldCounter = fieldCounter }
+                if message.payloadField == AndroidTVRemoteField.remotePingRequest,
+                   let value = message.pingValue {
+                    Task {
+                        try? await self.sendRaw(AndroidTVMessages.remotePingResponse(value: value))
+                    }
                 }
             }
         } catch {
@@ -233,7 +234,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func sendText(_ text: String) async throws {
-        try await sendRaw(AndroidTVMessages.remoteImeBatchEdit(text))
+        try await sendRaw(AndroidTVMessages.remoteImeBatchEdit(text, imeCounter: imeCounter, fieldCounter: imeFieldCounter))
     }
 
     func pressEnter() async throws {
