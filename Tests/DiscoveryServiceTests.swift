@@ -115,4 +115,35 @@ final class DiscoveryServiceTests: XCTestCase {
         )
     }
 
+
+    @MainActor
+    func testSonyDLNAMetadataDoesNotImplyAndroidRemoteProtocol() throws {
+        let xml = """
+        <root><device>
+          <friendlyName>Sony Living Room</friendlyName>
+          <manufacturer>Sony Corporation</manufacturer>
+          <modelName>BRAVIA</modelName>
+          <serviceList>
+            <service>
+              <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+              <controlURL>/upnp/control/AVTransport</controlURL>
+            </service>
+          </serviceList>
+        </device></root>
+        """
+        let parser = UPnPDescriptionParser()
+        parser.parse(Data(xml.utf8))
+
+        let device = try XCTUnwrap(
+            DiscoveryService.classifySSDP(
+                location: "http://192.168.1.77:1400/description.xml",
+                description: parser
+            )
+        )
+
+        XCTAssertEqual(device.kind, .dlna)
+        XCTAssertEqual(device.port, 1400)
+        XCTAssertEqual(device.host, "192.168.1.77")
+    }
+
 }
