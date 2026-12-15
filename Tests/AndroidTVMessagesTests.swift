@@ -87,8 +87,8 @@ final class AndroidTVMessagesTests: XCTestCase {
             + Protobuf.string(field: 3, text)
         let editInfo = Protobuf.int32(field: 1, 1)
             + Protobuf.message(field: 2, textObject)
-        let batch = Protobuf.int32(field: 1, 17) // field id
-            + Protobuf.int32(field: 2, 23) // text counter
+        let batch = Protobuf.int32(field: 1, 23) // IME text counter
+            + Protobuf.int32(field: 2, 17) // focused field id
             + Protobuf.message(field: 3, editInfo)
         let expected = Data(Protobuf.message(field: AndroidTVRemoteField.remoteImeBatchEdit, batch))
 
@@ -118,8 +118,8 @@ final class AndroidTVMessagesTests: XCTestCase {
         ))
 
         let parsed = try! XCTUnwrap(AndroidTVMessages.parseRemote(message))
-        XCTAssertEqual(parsed.imeFieldCounter, 23)
-        XCTAssertEqual(parsed.imeCounter, 17)
+        XCTAssertEqual(parsed.imeCounter, 23)
+        XCTAssertEqual(parsed.imeFieldCounter, 17)
         XCTAssertEqual(parsed.selectionStart, 2)
         XCTAssertEqual(parsed.selectionEnd, 3)
     }
