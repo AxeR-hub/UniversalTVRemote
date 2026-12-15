@@ -42,7 +42,7 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
            KeychainStore.loadPrivateKey(tag: "key.\(certID)") != nil,
            let certData = KeychainStore.getData(account: "cert.\(certID)"),
            let certificate = SecCertificateCreateWithData(nil, certData as CFData),
-           let identity = SelfSignedCertificate.identity(certificate: certificate, privateKeyTag: "key.\\(certID)") {
+           let identity = SelfSignedCertificate.identity(certificate: certificate, privateKeyTag: "key.\(certID)") {
             return (identity, certID)
         }
 
@@ -115,7 +115,7 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
               KeychainStore.loadPrivateKey(tag: "key.\(certID)") != nil,
               let certificateData = KeychainStore.getData(account: "cert.\(certID)"),
               let certificate = SecCertificateCreateWithData(nil, certificateData as CFData),
-              let identity = SelfSignedCertificate.identity(certificate: certificate, privateKeyTag: "key.\\(certID)") else {
+              let identity = SelfSignedCertificate.identity(certificate: certificate, privateKeyTag: "key.\(certID)") else {
             emit(.pairingRequired)
             throw DriverError.pairingFailed("Нет сохранённого сертификата — выполните сопряжение")
         }
