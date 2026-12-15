@@ -71,6 +71,30 @@ final class SelfSignedCertificateTests: XCTestCase {
         XCTAssertEqual(numbers.exponent, [0x01, 0x00, 0x01])
     }
 
+    func testCertificateDERDiagnosticExport() throws {
+        let attributes: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeySizeInBits as String: 2048
+        ]
+        var keyError: Unmanaged<CFError>?
+        let key = try XCTUnwrap(SecKeyCreateRandomKey(attributes as CFDictionary, &keyError))
+        let der = try SelfSignedCertificate.certificateData(
+            privateKey: key,
+            commonName: "TVRemote-DER-Diagnostic"
+        )
+
+        if let workspace = ProcessInfo.processInfo.environment["GITHUB_WORKSPACE"] {
+            let directory = URL(fileURLWithPath: workspace).appendingPathComponent("build", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try der.write(to: directory.appendingPathComponent("GeneratedCertificate.der"), options: .atomic)
+        }
+
+        XCTAssertNotNil(
+            SecCertificateCreateWithData(nil, der as CFData),
+            "Generated certificate must be accepted by Apple's X.509 parser."
+        )
+    }
+
     private func privateKey(from identity: SecIdentity) throws -> SecKey {
         var key: SecKey?
         XCTAssertEqual(SecIdentityCopyPrivateKey(identity, &key), errSecSuccess)
