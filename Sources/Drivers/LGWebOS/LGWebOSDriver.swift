@@ -215,10 +215,12 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
             connected = true
         }
         emit(.connected)
-        do {
-            try await openPointerSocket()
-        } catch {
-            tvLog("Pointer socket setup failed: \(error.localizedDescription)", subsystem: "webos")
+        if pointerChannel == nil {
+            do {
+                try await openPointerSocket()
+            } catch {
+                tvLog("Pointer socket setup failed: \(error.localizedDescription)", subsystem: "webos")
+            }
         }
     }
 
