@@ -41,6 +41,9 @@ final class DeviceStore: ObservableObject {
         }
 
         if let certificateID = storedCredentials?.certificateID {
+            if let certificateData = KeychainStore.getData(account: "cert.\(certificateID)") {
+                KeychainStore.removeCertificate(data: certificateData)
+            }
             KeychainStore.deletePrivateKey(tag: "key.\(certificateID)")
             KeychainStore.remove(account: "cert.\(certificateID)")
         }
