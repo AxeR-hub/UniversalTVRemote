@@ -58,6 +58,19 @@ final class AndroidTVMessagesTests: XCTestCase {
         XCTAssertEqual(values, [3, 6])
     }
 
+    func testSettingsCommandUsesAndroidKeyEventNotAppLinkLaunch() {
+        let expectedPayload = Protobuf.int32(field: 1, 176)
+            + Protobuf.int32(field: 2, AndroidTVRemoteDirection.short)
+        let expected = Data(Protobuf.message(
+            field: AndroidTVRemoteField.remoteKeyInject,
+            expectedPayload
+        ))
+        XCTAssertEqual(
+            AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.settings),
+            expected
+        )
+    }
+
     func testImeBatchEditUsesFocusedFieldAndTextCountersInProtocolOrder() {
         let text = "Привет"
         let textObject = Protobuf.int32(field: 1, 2)
