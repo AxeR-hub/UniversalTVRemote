@@ -5,6 +5,7 @@ struct RemoteView: View {
     @State private var showKeyboard = false
     @State private var showVoice = false
     @State private var showDiagnostics = false
+    @State private var showTLSResetConfirmation = false
     @State private var searchText = ""
     @FocusState private var searchFocused: Bool
     @Environment(\.dismiss) private var dismiss
@@ -237,6 +238,9 @@ struct RemoteView: View {
                     Button("Сопряжение заново", role: .destructive) {
                         Task { await model.pair() }
                     }
+                    Button("Сбросить доверие к сертификату", role: .destructive) {
+                        showTLSResetConfirmation = true
+                    }
                 }
             }
         } label: {
@@ -245,6 +249,18 @@ struct RemoteView: View {
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .glassCircle()
+        }
+        .confirmationDialog(
+            "Сбросить доверие к сертификату?",
+            isPresented: $showTLSResetConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Сбросить доверие", role: .destructive) {
+                Task { await model.resetTLSTrust() }
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Удаляется только сохранённый TLS-сертификат этого телевизора. Токен Samsung, ключ webOS и сертификат клиента Android TV останутся на месте. При следующем подключении сертификат будет проверен заново.")
         }
     }
 
