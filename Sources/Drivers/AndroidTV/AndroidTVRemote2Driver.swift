@@ -138,6 +138,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         }
 
         emit(.connecting)
+        tvLog("Remote v2 connect: host=\(device.host), port=6466", subsystem: "androidtv2")
         let socket = TLSSocketConnection(host: device.host, port: 6466, identity: identity)
         self.socket = socket
         let frames = ProtobufMessageStream()
@@ -148,25 +149,32 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             let configure = try await waitForRemoteMessage(
                 frames, field: AndroidTVRemoteField.remoteConfigure, timeout: 10)
             let supported = configure.featureMask ?? 0
+            tvLog("RemoteConfigure received: featureMask=\(supported)", subsystem: "androidtv2")
             let requested: Int32 = 1 | 2 | 4 | 32 | 512 // ping, keys, IME, power, app links
             let activeFeatures = requested & supported
+            tvLog("Negotiated remote features: requested=\(requested), active=\(activeFeatures)", subsystem: "androidtv2")
             guard activeFeatures & 2 != 0 else {
                 throw DriverError.unsupported("Android TV не объявил поддержку команд пульта")
             }
 
             try await socket.send(AndroidTVMessages.framed(
                 AndroidTVMessages.remoteConfigureResponse(features: activeFeatures)))
+            tvLog("RemoteConfigure response sent", subsystem: "androidtv2")
 
             _ = try await waitForRemoteMessage(
                 frames, field: AndroidTVRemoteField.remoteSetActive, timeout: 10)
+            tvLog("RemoteSetActive received", subsystem: "androidtv2")
             try await socket.send(AndroidTVMessages.framed(
                 AndroidTVMessages.remoteSetActiveResponse(features: activeFeatures)))
+            tvLog("RemoteSetActive response sent", subsystem: "androidtv2")
 
-            _ = try await waitForRemoteMessage(
+            let startMessage = try await waitForRemoteMessage(
                 frames, field: AndroidTVRemoteField.remoteStart, timeout: 10)
+            tvLog("RemoteStart received: started=\(String(describing: startMessage.started))", subsystem: "androidtv2")
 
             connected = true
             emit(.connected)
+            tvLog("Remote v2 session is active", subsystem: "androidtv2")
             frames.onMessage = { [weak self] bytes in
                 guard let self, let message = AndroidTVMessages.parseRemote(bytes) else { return }
                 if let counter = message.imeCounter { self.imeCounter = counter }
@@ -179,6 +187,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
                 }
             }
         } catch {
+            tvLog("Remote v2 handshake failed: \(error.localizedDescription)", subsystem: "androidtv2")
             connected = false
             socket.close()
             readerTask?.cancel()
@@ -199,13 +208,14 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
                 case .data(let data):
                     frames.append(data)
                 case .error(let message):
-                    tvLog("Socket error: \(message)", subsystem: "androidtv2")
+                    tvLog("Socket error (connected=\(self.connected)): \(message)", subsystem: "androidtv2")
                     if self.connected {
                         self.connected = false
                         self.emit(.failed(message))
                     }
                     return
                 case .closed:
+                    tvLog("Socket closed (connected=\(self.connected))", subsystem: "androidtv2")
                     if self.connected {
                         self.connected = false
                         self.emit(.disconnected)
@@ -257,8 +267,18 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     private func sendRaw(_ data: Data) async throws {
-        guard connected, let socket else { throw DriverError.connectionFailed("Нет соединения") }
-        try await socket.send(AndroidTVMessages.framed(data))
+        guard connected, let socket else {
+            tvLog("Command rejected: connected=\(connected), socketPresent=\(self.socket != nil)", subsystem: "androidtv2")
+            throw DriverError.connectionFailed("Нет соединения")
+        }
+        do {
+            try await socket.send(AndroidTVMessages.framed(data))
+        } catch {
+            tvLog("Command send failed: \(error.localizedDescription)", subsystem: "androidtv2")
+            connected = false
+            emit(.failed(error.localizedDescription))
+            throw error
+        }
     }
 }
 
