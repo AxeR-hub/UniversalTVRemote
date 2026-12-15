@@ -34,6 +34,15 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
     }
 
     func pair(pinProvider: @escaping () async throws -> String) async throws {
+        // Explicit re-pairing must not reuse a previously saved Samsung token;
+        // otherwise the TV may silently accept the old identity without showing
+        // its approval prompt.
+        await disconnect()
+        storedCredentials.pairingToken = nil
+        await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
+            sink?(credentials)
+        }
+
         emit(.connecting)
         _ = try await openChannel()
         connected = true
