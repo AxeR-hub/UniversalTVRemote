@@ -32,7 +32,7 @@ final class DiscoveryService: ObservableObject {
 
         var devices: [TVDevice] = []
         for (location, description) in descriptions {
-            if let device = classifySSDP(hit: nil, location: location, description: description) {
+            if let device = Self.classifySSDP(location: location, description: description) {
                 devices.append(device)
             }
         }
@@ -73,7 +73,7 @@ final class DiscoveryService: ObservableObject {
         }
     }
 
-    private func classifySSDP(hit: SSDPHit?, location: String, description: UPnPDescriptionParser) -> TVDevice? {
+    static func classifySSDP(location: String, description: UPnPDescriptionParser) -> TVDevice? {
         guard let url = URL(string: location),
               let host = url.host else { return nil }
         let manufacturer = description.manufacturer.lowercased()
@@ -119,7 +119,7 @@ final class DiscoveryService: ObservableObject {
         default:
             for (location, description) in ssdpDescriptions {
                 guard let url = URL(string: location), url.host == host else { continue }
-                if let device = classifySSDP(hit: nil, location: location, description: description) {
+                if let device = Self.classifySSDP(location: location, description: description) {
                     return TVDevice(name: hit.name, brand: device.brand, model: device.model,
                                     host: host, port: device.port, kind: device.kind, source: "mDNS+SSDP",
                                     descriptionURL: device.descriptionURL)
