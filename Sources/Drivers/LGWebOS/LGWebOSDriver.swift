@@ -12,7 +12,6 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     private var responseReaderTask: Task<Void, Never>?
     private let responseLock = NSLock()
     private var responseWaiters: [String: CheckedContinuation<[String: Any], Error>] = [:]
-    private var responseCache: [String: Result<[String: Any], DriverError>] = [:]
 
     private let stateLock = NSLock()
     private var stateContinuation: AsyncStream<ConnectionState>.Continuation?
@@ -151,7 +150,6 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     private func completeResponse(id: String, result: Result<[String: Any], DriverError>) {
         responseLock.lock()
         let waiter = responseWaiters.removeValue(forKey: id)
-        if waiter == nil { responseCache[id] = result }
         responseLock.unlock()
         guard let waiter else { return }
         switch result {
@@ -164,7 +162,6 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
         responseLock.lock()
         let waiters = Array(responseWaiters.values)
         responseWaiters.removeAll()
-        responseCache.removeAll()
         responseLock.unlock()
         waiters.forEach { $0.resume(throwing: error) }
     }
@@ -325,16 +322,16 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
         let requestID = String(nextID())
         return try await withCheckedThrowingContinuation { continuation in
             responseLock.lock()
-            if let cached = responseCache.removeValue(forKey: requestID) {
-                responseLock.unlock()
-                switch cached {
-                case .success(let value): continuation.resume(returning: value)
-                case .failure(let error): continuation.resume(throwing: error)
-                }
-                return
-            }
             responseWaiters[requestID] = continuation
             responseLock.unlock()
+
+            // Every outstanding SSAP request has a bounded lifetime. A TV that
+            // silently drops a command must not leave the caller suspended forever.
+            Task {
+                try? await Task.sleep(nanoseconds: 12_000_000_000)
+                self.completeResponse(id: requestID, result: .failure(
+                    .connectionFailed("Тайм-аут ответа webOS: \\(uri)")))
+            }
 
             Task {
                 do {
