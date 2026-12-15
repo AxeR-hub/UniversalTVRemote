@@ -507,8 +507,10 @@ private struct DpadCluster: View {
             Image(systemName: symbol)
                 .font(.system(size: filled ? 7 : 10, weight: .bold))
                 .foregroundStyle(filled ? Color.white.opacity(0.9) : Color.white.opacity(0.75))
-                .frame(width: filled ? 18 : 16, height: filled ? 18 : 14)
-                .contentShape(Rectangle())
+                // Keep the visible center glyph small, but give OK a generous,
+                // circular hit target so taps anywhere on the center activate it.
+                .frame(width: filled ? 32 : 16, height: filled ? 32 : 14)
+                .contentShape(filled ? Circle() : Rectangle())
         }
         .buttonStyle(PressStyle())
     }
