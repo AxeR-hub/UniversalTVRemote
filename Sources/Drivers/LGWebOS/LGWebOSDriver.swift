@@ -204,7 +204,8 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
                     throw DriverError.connectionFailed(message)
                 }
                 if case .closed = event {
-                    throw DriverError.connectionFailed("ТВ закрыло канал")
+                    throw DriverError.pairingFailed(
+                        "Не получено подтверждение webOS. Разрешите подключение на экране телевизора и повторите попытку.")
                 }
                 continue
             }
