@@ -64,10 +64,14 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.universaltvremote.tests
         GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/UniversalTVRemote.app/UniversalTVRemote"
+        BUNDLE_LOADER: "$(TEST_HOST)"
 
 schemes:
   UniversalTVRemote:
     build:
+      parallelizeBuild: false
+      buildImplicitDependencies: true
       targets:
         UniversalTVRemote: all
         UniversalTVRemoteTests: [testing]
