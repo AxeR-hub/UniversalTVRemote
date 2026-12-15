@@ -62,7 +62,7 @@ enum SelfSignedCertificate {
         tbs.append(contentsOf: DER.integer(serial))
         // ecdsa-with-SHA256: 1.2.840.10045.4.3.2
         tbs.append(contentsOf: DER.algorithmIdentifier(oid: [42, 134, 72, 206, 61, 4, 3, 2], nullParams: false))
-        tbs.append(contentsOf: DER.sequence(content: DER.name(commonName: commonName)))
+        tbs.append(contentsOf: DER.name(commonName: commonName))
         tbs.append(contentsOf: DER.sequence(content: DER.name(commonName: commonName)))
         tbs.append(contentsOf: DER.sequence(content: DER.utcTime(now) + DER.utcTime(notAfter)))
         let spki = DER.sequence(content:
