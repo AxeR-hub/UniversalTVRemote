@@ -17,6 +17,8 @@ final class TLSSocketConnection {
     private let port: UInt16
     private let identity: SecIdentity?
     private let acceptSelfSigned: Bool
+    private let certificateLock = NSLock()
+    private var peerCertificateStorage: SecCertificate?
     private let queue = DispatchQueue(label: "tvremote.tls.socket")
 
     init(host: String, port: Int, identity: SecIdentity? = nil, acceptSelfSigned: Bool = true) {
@@ -27,6 +29,18 @@ final class TLSSocketConnection {
         var continuation: AsyncStream<Event>.Continuation?
         events = AsyncStream { continuation = $0 }
         self.continuation = continuation
+    }
+
+    var peerCertificate: SecCertificate? {
+        certificateLock.lock()
+        defer { certificateLock.unlock() }
+        return peerCertificateStorage
+    }
+
+    private func storePeerCertificate(_ certificate: SecCertificate) {
+        certificateLock.lock()
+        peerCertificateStorage = certificate
+        certificateLock.unlock()
     }
 
     func start() {
@@ -44,6 +58,9 @@ final class TLSSocketConnection {
                             return
                         }
                         let serverTrust = sec_trust_copy_ref(trust).takeRetainedValue()
+                        if let leaf = (SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate])?.first {
+                            self.storePeerCertificate(leaf)
+                        }
                         complete(TLSPinning.verify(
                             serverTrust: serverTrust,
                             host: self.host,
