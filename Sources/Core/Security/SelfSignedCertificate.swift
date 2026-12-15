@@ -36,9 +36,15 @@ enum SelfSignedCertificate {
         SecItemDelete(addCertificate as CFDictionary)
         guard SecItemAdd(addCertificate as CFDictionary, nil) == errSecSuccess else { return nil }
 
+        // kSecMatchIssuers expects DER-encoded X.500 issuer names, not
+        // the full DER certificate. Passing SecCertificateCopyData here can
+        // prevent Keychain from finding the certificate/private-key identity.
+        guard let issuerName = SecCertificateCopyNormalizedIssuerSequence(certificate) else {
+            return nil
+        }
         let query: [String: Any] = [
             kSecClass as String: kSecClassIdentity,
-            kSecMatchIssuers as String: [SecCertificateCopyData(certificate)] as CFArray,
+            kSecMatchIssuers as String: [issuerName] as CFArray,
             kSecMatchLimit as String: kSecMatchLimitOne,
             kSecReturnRef as String: true
         ]
