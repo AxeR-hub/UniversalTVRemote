@@ -255,6 +255,26 @@ final class RemoteViewModel: ObservableObject {
         }
     }
 
+    func openSettings() {
+        runRemoteAction("Настройки") { try await $0.openSettings() }
+    }
+
+    func openQuickSettings() {
+        runRemoteAction("Быстрые настройки") { try await $0.openQuickSettings() }
+    }
+
+    private func runRemoteAction(_ title: String, operation: @escaping (TVDeviceDriver) async throws -> Void) {
+        guard let driver else { return }
+        Task {
+            do {
+                try await operation(driver)
+                lastAction = title
+            } catch {
+                lastAction = error.localizedDescription
+            }
+        }
+    }
+
     func voiceSearch(_ query: String) {
         guard let driver, !query.isEmpty else { return }
         Task {
