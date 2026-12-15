@@ -14,7 +14,7 @@ Sources/
 │   ├── Driver/              TVDeviceDriver + DriverRegistry
 │   ├── Discovery/           mDNS, SSDP, классификация устройств, TCP probe
 │   ├── Transport/           TLS, WebSocket, Protobuf и TCP framing
-│   ├── Security/            X.509 EC P-256, TLS certificate pinning, Keychain
+│   ├── Security/            X.509 RSA-2048, TLS certificate pinning, Keychain
 │   └── Storage/             DeviceStore и LogStore
 ├── Drivers/
 │   ├── AndroidTV/           Remote v2 (TLS + Protobuf) и legacy Anymote v1
