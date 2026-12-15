@@ -110,9 +110,10 @@ enum SelfSignedCertificate {
         var result: CFTypeRef?
         let status = SecItemCopyMatching(identityQuery as CFDictionary, &result)
         guard status == errSecSuccess, let result,
-              let identity = result as? SecIdentity else {
+              CFGetTypeID(result) == SecIdentityGetTypeID() else {
             throw CertificateError.identityCreationFailed("получение SecIdentity из Data Protection Keychain: OSStatus \(status)")
         }
+        let identity = unsafeBitCast(result, to: SecIdentity.self)
         return identity
     }
 
