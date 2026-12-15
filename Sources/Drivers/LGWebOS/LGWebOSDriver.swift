@@ -242,6 +242,10 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     }
 
     func connect() async throws {
+        guard storedCredentials.clientKey != nil else {
+            emit(.pairingRequired)
+            throw DriverError.pairingFailed("Требуется подтверждение подключения на экране webOS")
+        }
         emit(.connecting)
         if !(connected && controlChannel != nil) {
             _ = try await openRegistered()
