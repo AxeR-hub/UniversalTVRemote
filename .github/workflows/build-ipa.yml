@@ -8,7 +8,9 @@ on:
 # Push CI cancels stale runs. A manually dispatched release-candidate check
 # gets its own non-cancelling group and verifies that the branch HEAD is unchanged.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && 'release-candidate' || 'push-ci' }}
+  # Give each commit its own runner slot so a stalled macOS runner cannot
+  # block the newest release candidate.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && 'release-candidate' || github.sha }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
