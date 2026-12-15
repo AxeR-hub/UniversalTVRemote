@@ -21,7 +21,7 @@ enum SelfSignedCertificate {
         }
         let certificateData: Data
         do {
-            certificateData = try certificateData(privateKey: privateKey, commonName: commonName)
+            certificateData = try Self.certificateData(privateKey: privateKey, commonName: commonName)
         } catch {
             KeychainStore.deletePrivateKey(tag: keyTag)
             throw error
