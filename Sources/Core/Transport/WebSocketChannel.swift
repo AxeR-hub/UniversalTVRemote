@@ -105,6 +105,12 @@ final class WebSocketChannel: NSObject, URLSessionWebSocketDelegate, @unchecked 
         if acceptSelfSigned,
            challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
            let trust = challenge.protectionSpace.serverTrust {
+            let host = challenge.protectionSpace.host
+            let port = challenge.protectionSpace.port
+            guard TLSPinning.verify(serverTrust: trust, host: host, port: port) else {
+                completionHandler(.cancelAuthenticationChallenge, nil)
+                return
+            }
             completionHandler(.useCredential, URLCredential(trust: trust))
         } else {
             completionHandler(.performDefaultHandling, nil)
