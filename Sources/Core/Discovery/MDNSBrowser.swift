@@ -13,6 +13,7 @@ struct MDNSHit: Identifiable {
 final class MDNSBrowser: @unchecked Sendable {
     private var browsers: [NWBrowser] = []
     private var continuations: [AsyncStream<MDNSHit>.Continuation] = []
+    private var resolvingConnections: [NWConnection] = []
     private let stateLock = NSLock()
     private let queue = DispatchQueue(label: "tvremote.mdns")
 
@@ -76,8 +77,13 @@ final class MDNSBrowser: @unchecked Sendable {
         }
 
         let connection = NWConnection(to: result.endpoint, using: .tcp)
-        connection.stateUpdateHandler = { state in
-            if case .ready = state {
+        stateLock.lock()
+        resolvingConnections.append(connection)
+        stateLock.unlock()
+
+        connection.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .ready:
                 var host = ""
                 var port = 0
                 if let remote = connection.currentPath?.remoteEndpoint,
@@ -94,21 +100,39 @@ final class MDNSBrowser: @unchecked Sendable {
                         port: port,
                         txt: txt))
                 }
-                connection.cancel()
+                self?.finishResolution(connection)
+            case .failed, .cancelled:
+                self?.finishResolution(connection)
+            default:
+                break
             }
         }
         connection.start(queue: queue)
+    }
+
+    private func finishResolution(_ connection: NWConnection) {
+        stateLock.lock()
+        resolvingConnections.removeAll { $0 === connection }
+        stateLock.unlock()
+        connection.stateUpdateHandler = nil
+        connection.cancel()
     }
 
     private func stop() {
         stateLock.lock()
         let activeBrowsers = browsers
         let activeContinuations = continuations
+        let activeConnections = resolvingConnections
         browsers.removeAll()
         continuations.removeAll()
+        resolvingConnections.removeAll()
         stateLock.unlock()
 
         activeBrowsers.forEach { $0.cancel() }
         activeContinuations.forEach { $0.finish() }
+        activeConnections.forEach {
+            $0.stateUpdateHandler = nil
+            $0.cancel()
+        }
     }
 }
