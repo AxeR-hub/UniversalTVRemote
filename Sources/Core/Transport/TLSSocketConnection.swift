@@ -43,7 +43,7 @@ final class TLSSocketConnection {
                             complete(false)
                             return
                         }
-                        let serverTrust = sec_trust_copy_ref(trust)
+                        let serverTrust = sec_trust_copy_ref(trust).takeRetainedValue()
                         complete(TLSPinning.verify(
                             serverTrust: serverTrust,
                             host: self.host,
