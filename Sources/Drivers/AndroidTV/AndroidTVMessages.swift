@@ -215,8 +215,9 @@ enum AndroidTVMessages {
             + Protobuf.int32(field: 2, selectionEnd)
             + Protobuf.string(field: 3, text)
         let editInfo = Protobuf.int32(field: 1, 1) + Protobuf.message(field: 2, textObject)
-        let batch = Protobuf.int32(field: 1, fieldCounter)
-            + Protobuf.int32(field: 2, imeCounter)
+        // RemoteImeBatchEdit wire schema: ime_counter = 1, field_counter = 2.
+        let batch = Protobuf.int32(field: 1, imeCounter)
+            + Protobuf.int32(field: 2, fieldCounter)
             + Protobuf.message(field: 3, editInfo)
         return Data(Protobuf.message(field: AndroidTVRemoteField.remoteImeBatchEdit, batch))
     }
@@ -312,11 +313,12 @@ enum AndroidTVMessages {
                     result.errorCode = Int32(truncatingIfNeeded: value)
                 case (AndroidTVRemoteField.remoteImeBatchEdit, 1):
                     guard subWire == .varint, let value = subReader.readVarint() else { return false }
-                    result.imeFieldCounter = Int32(truncatingIfNeeded: value)
+                    result.imeCounter = Int32(truncatingIfNeeded: value)
                 case (AndroidTVRemoteField.remoteImeBatchEdit, 2):
                     guard subWire == .varint, let value = subReader.readVarint() else { return false }
-                    result.imeCounter = Int32(truncatingIfNeeded: value)
+                    result.imeFieldCounter = Int32(truncatingIfNeeded: value)
                 case (AndroidTVRemoteField.remoteImeKeyInject, 1):
+                    // RemoteAppInfo.counter is the IME text counter.
                     guard subWire == .lengthDelimited,
                           let nested = subReader.readLengthDelimited() else { return false }
                     var nestedReader = Protobuf.Reader(nested)
@@ -324,13 +326,13 @@ enum AndroidTVMessages {
                         guard let (nestedField, nestedWire) = nestedReader.readTag() else { return false }
                         if nestedField == 1, nestedWire == .varint,
                            let value = nestedReader.readVarint() {
-                            result.imeFieldCounter = Int32(truncatingIfNeeded: value)
+                            result.imeCounter = Int32(truncatingIfNeeded: value)
                         } else if !nestedReader.skip(wire: nestedWire) {
                             return false
                         }
                     }
-                case (AndroidTVRemoteField.remoteImeKeyInject, 2),
-                     (AndroidTVRemoteField.remoteImeShowRequest, 2):
+                case (AndroidTVRemoteField.remoteImeKeyInject, 2):
+                    // RemoteTextFieldStatus.counter_field is the focused field id.
                     guard subWire == .lengthDelimited,
                           let nested = subReader.readLengthDelimited() else { return false }
                     var nestedReader = Protobuf.Reader(nested)
@@ -339,7 +341,29 @@ enum AndroidTVMessages {
                         if nestedWire == .varint, let value = nestedReader.readVarint() {
                             switch nestedField {
                             case 1:
-                                result.imeCounter = Int32(truncatingIfNeeded: value)
+                                result.imeFieldCounter = Int32(truncatingIfNeeded: value)
+                            case 3:
+                                result.selectionStart = Int32(truncatingIfNeeded: value)
+                            case 4:
+                                result.selectionEnd = Int32(truncatingIfNeeded: value)
+                            default:
+                                break
+                            }
+                        } else if !nestedReader.skip(wire: nestedWire) {
+                            return false
+                        }
+                    }
+                case (AndroidTVRemoteField.remoteImeShowRequest, 2):
+                    // Show requests carry the text field status, not app info.
+                    guard subWire == .lengthDelimited,
+                          let nested = subReader.readLengthDelimited() else { return false }
+                    var nestedReader = Protobuf.Reader(nested)
+                    while !nestedReader.isAtEnd {
+                        guard let (nestedField, nestedWire) = nestedReader.readTag() else { return false }
+                        if nestedWire == .varint, let value = nestedReader.readVarint() {
+                            switch nestedField {
+                            case 1:
+                                result.imeFieldCounter = Int32(truncatingIfNeeded: value)
                             case 3:
                                 result.selectionStart = Int32(truncatingIfNeeded: value)
                             case 4:
