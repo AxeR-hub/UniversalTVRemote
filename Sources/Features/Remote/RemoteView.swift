@@ -524,7 +524,7 @@ private struct DpadCluster: View {
                 // Keep the visible center glyph small, but give OK a generous,
                 // circular hit target so taps anywhere on the center activate it.
                 .frame(width: filled ? 32 : 16, height: filled ? 32 : 14)
-                .contentShape(filled ? Circle() : Rectangle())
+                .contentShape(Circle())
         }
         .buttonStyle(PressStyle())
     }
