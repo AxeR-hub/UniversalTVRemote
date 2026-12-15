@@ -18,7 +18,7 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
     let stateStream: AsyncStream<ConnectionState>
 
     var capabilities: Set<DriverCapability> {
-        [.dpad, .textInput, .power, .playback, .apps]
+        [.dpad, .textInput, .power, .playback]
     }
 
     init(device: TVDevice, credentials: DriverCredentials) {
