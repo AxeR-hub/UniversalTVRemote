@@ -177,6 +177,10 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
         try await press(.power)
     }
 
+    func openSettings() async throws {
+        try await press(.menu)
+    }
+
     func launchApp(_ shortcut: AppShortcut) async throws {
         throw DriverError.unsupported("запуск приложений на Android TV Remote v1")
     }
