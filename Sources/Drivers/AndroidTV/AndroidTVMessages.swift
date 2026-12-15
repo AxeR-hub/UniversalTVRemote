@@ -272,6 +272,8 @@ enum AndroidTVMessages {
         var pingValue: Int32?
         var started: Bool?
         var errorCode: Int32?
+        var imeCounter: Int32?
+        var imeFieldCounter: Int32?
     }
 
     static func parseRemote(_ bytes: [UInt8]) -> RemoteMessage? {
@@ -296,6 +298,39 @@ enum AndroidTVMessages {
                 case (AndroidTVRemoteField.remoteError, 1):
                     guard subWire == .varint, let value = subReader.readVarint() else { return false }
                     result.errorCode = Int32(truncatingIfNeeded: value)
+                case (AndroidTVRemoteField.remoteImeBatchEdit, 1):
+                    guard subWire == .varint, let value = subReader.readVarint() else { return false }
+                    result.imeCounter = Int32(truncatingIfNeeded: value)
+                case (AndroidTVRemoteField.remoteImeBatchEdit, 2):
+                    guard subWire == .varint, let value = subReader.readVarint() else { return false }
+                    result.imeFieldCounter = Int32(truncatingIfNeeded: value)
+                case (AndroidTVRemoteField.remoteImeKeyInject, 1):
+                    guard subWire == .lengthDelimited,
+                          let nested = subReader.readLengthDelimited() else { return false }
+                    var nestedReader = Protobuf.Reader(nested)
+                    while !nestedReader.isAtEnd {
+                        guard let (nestedField, nestedWire) = nestedReader.readTag() else { return false }
+                        if nestedField == 1, nestedWire == .varint,
+                           let value = nestedReader.readVarint() {
+                            result.imeCounter = Int32(truncatingIfNeeded: value)
+                        } else if !nestedReader.skip(wire: nestedWire) {
+                            return false
+                        }
+                    }
+                case (AndroidTVRemoteField.remoteImeKeyInject, 2),
+                     (AndroidTVRemoteField.remoteImeShowRequest, 2):
+                    guard subWire == .lengthDelimited,
+                          let nested = subReader.readLengthDelimited() else { return false }
+                    var nestedReader = Protobuf.Reader(nested)
+                    while !nestedReader.isAtEnd {
+                        guard let (nestedField, nestedWire) = nestedReader.readTag() else { return false }
+                        if nestedField == 1, nestedWire == .varint,
+                           let value = nestedReader.readVarint() {
+                            result.imeFieldCounter = Int32(truncatingIfNeeded: value)
+                        } else if !nestedReader.skip(wire: nestedWire) {
+                            return false
+                        }
+                    }
                 default:
                     if !subReader.skip(wire: subWire) { return false }
                 }
