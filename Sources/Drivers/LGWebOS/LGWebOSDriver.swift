@@ -343,7 +343,9 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     }
 
     func openSettings() async throws {
-        try await sendButton("MENU")
+        // MENU opens the generic webOS menu on many models. The Settings app
+        // has a stable webOS app ID and is already used by the app shortcuts.
+        try await launchApp(.settings)
     }
 
     func launchApp(_ shortcut: AppShortcut) async throws {
