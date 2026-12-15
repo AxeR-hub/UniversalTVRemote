@@ -61,7 +61,11 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func pair(pinProvider: @escaping () async throws -> String) async throws {
-        let (identity, _) = try currentIdentity()
+        let (identity, certificateID) = try currentIdentity()
+        guard let clientCertificateData = KeychainStore.getData(account: "cert.\(certificateID)"),
+              let clientCertificate = SecCertificateCreateWithData(nil, clientCertificateData as CFData) else {
+            throw DriverError.pairingFailed("Не удалось загрузить клиентский сертификат")
+        }
         await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
             sink?(credentials)
         }
@@ -73,36 +77,41 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 
         do {
             try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.pairingRequest(
-                serviceName: "remote", clientName: clientName)))
+                serviceName: "atvremote", clientName: clientName)))
             let requestAck = try await waitForPairingAck(frames, field: AndroidTVPairingField.pairingRequestAck)
             let serverName = requestAck.serverName ?? device.host
 
             try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.pairingOption()))
-            _ = try await waitForPairingAck(frames, field: AndroidTVPairingField.pairingOptionAck)
+            _ = try await waitForPairingAck(frames, field: AndroidTVPairingField.options)
 
-            try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.pairingConfiguration(
-                serviceName: "remote", clientName: clientName)))
-            _ = try await waitForPairingAck(frames, field: AndroidTVPairingField.pairingConfigurationAck)
+            try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.pairingConfiguration()))
+            _ = try await waitForPairingAck(frames, field: AndroidTVPairingField.configurationAck)
 
-            for attempt in 0..<3 {
+            guard let serverCertificate = socket.peerCertificate else {
+                throw DriverError.pairingFailed("Телевизор не предоставил TLS-сертификат")
+            }
+
+            var secret: [UInt8]?
+            for _ in 0..<3 {
                 let pin = try await pinProvider()
-                let secret = AndroidTVMessages.pairingSecret(
-                    clientName: clientName,
-                    serverName: serverName,
-                    pin: pin,
-                    reversedOrder: attempt == 1)
-                try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.pairingSecret(secret)))
-                let secretAck = try await waitForPairingAck(frames, field: AndroidTVPairingField.pairingSecretAck)
-                if secretAck.status == AndroidTVPairingStatus.badPin {
-                    if attempt == 2 {
-                        throw DriverError.pairingFailed("неверный PIN")
-                    }
+                do {
+                    secret = try AndroidTVMessages.pairingSecret(
+                        clientCertificate: clientCertificate,
+                        serverCertificate: serverCertificate,
+                        pin: pin)
+                    break
+                } catch DriverError.pairingFailed {
                     continue
                 }
-                if secretAck.status != 0 && secretAck.status != AndroidTVPairingStatus.ok {
-                    throw DriverError.pairingFailed("статус \(secretAck.status)")
-                }
-                break
+            }
+            guard let secret else {
+                throw DriverError.pairingFailed("Не удалось проверить код. Запустите сопряжение заново.")
+            }
+
+            try await socket.send(AndroidTVMessages.framed(AndroidTVMessages.pairingSecret(secret)))
+            let secretAck = try await waitForPairingAck(frames, field: AndroidTVPairingField.secretAck)
+            guard secretAck.status == AndroidTVPairingStatus.ok else {
+                throw DriverError.pairingFailed("Телевизор отклонил код (статус \(secretAck.status))")
             }
             tvLog("Pairing finished with \(serverName)", subsystem: device.kind.rawValue)
         } catch {
@@ -274,7 +283,10 @@ private func waitForPairingAck(_ frames: ProtobufMessageStream,
         frames.onMessage = { message in
             previous?(message)
             guard let parsed = AndroidTVMessages.parsePairing(message) else { return }
-            if parsed.payloadField == field {
+            if parsed.status != AndroidTVPairingStatus.ok {
+                timeoutTask.cancel()
+                finish(.failure(DriverError.pairingFailed("Статус сопряжения ТВ: \(parsed.status)")))
+            } else if parsed.payloadField == field {
                 timeoutTask.cancel()
                 finish(.success(parsed))
             }
