@@ -253,6 +253,13 @@ final class RemoteViewModel: ObservableObject {
         }
     }
 
+    func resetTLSTrust() async {
+        await driver?.disconnect()
+        store.resetTLSTrust(for: device)
+        phase = .idle
+        lastAction = "Доверие к сертификату сброшено. Подключитесь заново."
+    }
+
     func stop() {
         stateTask?.cancel()
         pinContinuation?.resume(throwing: DriverError.pairingFailed("Экран закрыт"))
