@@ -218,7 +218,7 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
         do {
             try await openPointerSocket()
         } catch {
-            tvLog("Pointer socket setup failed: \\(error.localizedDescription)", subsystem: "webos")
+            tvLog("Pointer socket setup failed: \(error.localizedDescription)", subsystem: "webos")
         }
     }
 
@@ -337,7 +337,7 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
             Task {
                 try? await Task.sleep(nanoseconds: 12_000_000_000)
                 self.completeResponse(id: requestID, result: .failure(
-                    .connectionFailed("Тайм-аут ответа webOS: \\(uri)")))
+                    .connectionFailed("Тайм-аут ответа webOS: \(uri)")))
             }
 
             Task {
