@@ -65,6 +65,11 @@ struct DeviceListView: View {
             RemoteView(device: device)
         }
         .task {
+            // Unit tests use the app as their host. Avoid starting multicast and
+            // subnet discovery from the test runner's UI lifecycle.
+            guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
+                return
+            }
             if discovery.foundDevices.isEmpty && !discovery.isScanning {
                 await discovery.scan()
             }
