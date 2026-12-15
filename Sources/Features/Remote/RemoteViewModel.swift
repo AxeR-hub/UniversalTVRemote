@@ -241,17 +241,38 @@ final class RemoteViewModel: ObservableObject {
         guard let driver, !text.isEmpty || pressEnter else { return }
         Task {
             do {
-                if !text.isEmpty {
-                    try await driver.sendText(text)
-                }
-                if pressEnter {
-                    try await Task.sleep(nanoseconds: 400_000_000)
-                    try await driver.pressEnter()
-                }
+                try await Self.sendTextAndSubmit(text, pressEnter: pressEnter, using: driver)
                 lastAction = text.isEmpty ? "Enter отправлен" : "Текст отправлен"
             } catch {
-                lastAction = error.localizedDescription
+                // Some Android TV sets close an idle Remote v2 socket while
+                // the browser is open. Reconnect once and retry the whole input.
+                if error.localizedDescription.localizedCaseInsensitiveContains("Нет соединения") {
+                    do {
+                        tvLog("Text input found a stale session; reconnecting once", subsystem: "remote")
+                        try await driver.connect()
+                        try await Self.sendTextAndSubmit(text, pressEnter: pressEnter, using: driver)
+                        lastAction = text.isEmpty ? "Enter отправлен" : "Текст отправлен"
+                    } catch {
+                        lastAction = "Не удалось отправить текст: \(error.localizedDescription)"
+                    }
+                } else {
+                    lastAction = error.localizedDescription
+                }
             }
+        }
+    }
+
+    private static func sendTextAndSubmit(
+        _ text: String,
+        pressEnter: Bool,
+        using driver: TVDeviceDriver
+    ) async throws {
+        if !text.isEmpty {
+            try await driver.sendText(text)
+        }
+        if pressEnter {
+            try await Task.sleep(nanoseconds: 400_000_000)
+            try await driver.pressEnter()
         }
     }
 
