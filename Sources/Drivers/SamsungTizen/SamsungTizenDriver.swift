@@ -254,7 +254,9 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
     }
 
     func openSettings() async throws {
-        try await sendKeyCommand("Click", dataOfCmd: "KEY_MENU")
+        // KEY_SETTINGS opens the system settings panel; KEY_MENU may only
+        // display a contextual menu on newer Tizen models.
+        try await openQuickSettings()
     }
 
     func openQuickSettings() async throws {
