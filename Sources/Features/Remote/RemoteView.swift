@@ -6,7 +6,6 @@ struct RemoteView: View {
     @State private var showVoice = false
     @State private var showDiagnostics = false
     @State private var showTLSResetConfirmation = false
-    @State private var showQuickSettings = false
     @State private var searchText = ""
     @FocusState private var searchFocused: Bool
     @Environment(\.dismiss) private var dismiss
@@ -63,22 +62,6 @@ struct RemoteView: View {
         }
         .sheet(isPresented: $showDiagnostics) {
             DiagnosticsView(device: model.device)
-        }
-        .sheet(isPresented: $showQuickSettings) {
-            QuickSettingsSheet(
-                deviceName: model.device.displayName,
-                onSource: { model.press(.source) },
-                onImage: { model.openSettings() },
-                onSound: { model.openSettings() },
-                onNetwork: { model.openSettings() },
-                onAllSettings: { model.openSettings() },
-                onSleepTimer: { minutes in model.startSleepTimer(minutes: minutes) },
-                onCancelSleepTimer: { model.cancelSleepTimer() },
-                onScreenOff: { model.requestScreenOff() },
-                sleepTimerActive: model.isSleepTimerActive
-            )
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
         }
         .task {
             // Persist every device that is actually opened, including devices
@@ -378,9 +361,6 @@ struct RemoteView: View {
 
             GlassCircleButton(systemImage: "gearshape", pointSize: 15, diameter: 44,
                               action: { model.openSettings() })
-
-            GlassCircleButton(systemImage: "slider.horizontal.3", pointSize: 15, diameter: 44,
-                              action: { showQuickSettings = true })
 
             Spacer()
 
