@@ -23,6 +23,7 @@ enum SelfSignedCertificate {
         guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &keyError) else {
             throw CertificateError.keyGenerationFailed
         }
+
         let certificateData: Data
         do {
             certificateData = try Self.certificateData(privateKey: privateKey, commonName: commonName)
@@ -30,6 +31,7 @@ enum SelfSignedCertificate {
             KeychainStore.deletePrivateKey(tag: keyTag)
             throw error
         }
+
         guard let certificate = SecCertificateCreateWithData(nil, certificateData as CFData) else {
             KeychainStore.deletePrivateKey(tag: keyTag)
             throw CertificateError.identityCreationFailed
@@ -42,6 +44,9 @@ enum SelfSignedCertificate {
         return (identity, certificateData)
     }
 
+    /// Adds the certificate to Keychain and resolves its matching private key.
+    /// An identity is the certificate/private-key pair; its certificate is
+    /// uniquely located by the issuer and serial-number attributes.
     static func identity(certificate: SecCertificate) -> SecIdentity? {
         let addCertificate: [String: Any] = [
             kSecClass as String: kSecClassCertificate,
@@ -50,15 +55,15 @@ enum SelfSignedCertificate {
         let addStatus = SecItemAdd(addCertificate as CFDictionary, nil)
         guard addStatus == errSecSuccess || addStatus == errSecDuplicateItem else { return nil }
 
-        // kSecMatchIssuers expects DER-encoded X.500 issuer names, not
-        // the full DER certificate. Passing SecCertificateCopyData here can
-        // prevent Keychain from finding the certificate/private-key identity.
-        guard let issuerName = SecCertificateCopyNormalizedIssuerSequence(certificate) else {
+        guard let issuer = SecCertificateCopyNormalizedIssuerSequence(certificate),
+              let serialNumber = SecCertificateCopySerialNumberData(certificate, nil) else {
             return nil
         }
+
         let query: [String: Any] = [
             kSecClass as String: kSecClassIdentity,
-            kSecMatchIssuers as String: [issuerName] as CFArray,
+            kSecAttrIssuer as String: issuer,
+            kSecAttrSerialNumber as String: serialNumber,
             kSecMatchLimit as String: kSecMatchLimitOne,
             kSecReturnRef as String: true
         ]
@@ -99,9 +104,7 @@ enum SelfSignedCertificate {
             throw CertificateError.signingFailed
         }
         // SecKeyCreateSignature with X9.62 returns an ASN.1 DER ECDSA signature already.
-        // Do not reinterpret it as raw r||s or wrap it a second time.
         let derSignature = [UInt8](signature)
-
         let algorithm = DER.sequence(content: DER.oid([42, 134, 72, 206, 61, 4, 3, 2]))
         let certificate = DER.sequence(content: [UInt8](Data(tbs)) + algorithm + DER.bitString(content: [0] + derSignature))
         return Data(certificate)
@@ -133,9 +136,7 @@ enum SerialNumber {
 
 enum DER {
     static func length(_ count: Int) -> [UInt8] {
-        if count < 0x80 {
-            return [UInt8(count)]
-        }
+        if count < 0x80 { return [UInt8(count)] }
         var bytes: [UInt8] = []
         var value = count
         while value > 0 {
@@ -149,17 +150,9 @@ enum DER {
         [tag] + length(content.count) + content
     }
 
-    static func sequence(content: [UInt8]) -> [UInt8] {
-        tlv(0x30, content)
-    }
-
-    static func set(content: [UInt8]) -> [UInt8] {
-        tlv(0x31, content)
-    }
-
-    static func integer(_ value: [UInt8]) -> [UInt8] {
-        tlv(0x02, value)
-    }
+    static func sequence(content: [UInt8]) -> [UInt8] { tlv(0x30, content) }
+    static func set(content: [UInt8]) -> [UInt8] { tlv(0x31, content) }
+    static func integer(_ value: [UInt8]) -> [UInt8] { tlv(0x02, value) }
 
     static func integer(_ value: Int) -> [UInt8] {
         var bytes: [UInt8] = []
@@ -168,49 +161,32 @@ enum DER {
             bytes.insert(UInt8(truncatingIfNeeded: v), at: 0)
             v >>= 8
         } while v != 0
-        if bytes[0] & 0x80 != 0 {
-            bytes.insert(0, at: 0)
-        }
+        if bytes[0] & 0x80 != 0 { bytes.insert(0, at: 0) }
         return tlv(0x02, bytes)
     }
 
     static func unsignedInteger(bytes input: [UInt8]) -> [UInt8] {
         var bytes = input
-        while bytes.first == 0 && bytes.count > 1 {
-            bytes.removeFirst()
-        }
-        if bytes.first.map({ $0 & 0x80 != 0 }) == true {
-            bytes.insert(0, at: 0)
-        }
+        while bytes.first == 0 && bytes.count > 1 { bytes.removeFirst() }
+        if bytes.first.map({ $0 & 0x80 != 0 }) == true { bytes.insert(0, at: 0) }
         if bytes.isEmpty { bytes = [0] }
         return tlv(0x02, bytes)
     }
 
     // Callers pass the already base-128 encoded OID content octets (not OID arcs).
-    static func oid(_ encodedContent: [UInt8]) -> [UInt8] {
-        tlv(0x06, encodedContent)
-    }
-
-    static func utf8String(_ value: String) -> [UInt8] {
-        tlv(0x0C, [UInt8](Data(value.utf8)))
-    }
+    static func oid(_ encodedContent: [UInt8]) -> [UInt8] { tlv(0x06, encodedContent) }
+    static func utf8String(_ value: String) -> [UInt8] { tlv(0x0C, [UInt8](Data(value.utf8))) }
 
     static func utcTime(_ date: Date) -> [UInt8] {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyMMddHHmmss"
         formatter.timeZone = TimeZone(identifier: "UTC")
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        let text = formatter.string(from: date) + "Z"
-        return tlv(0x17, [UInt8](Data(text.utf8)))
+        return tlv(0x17, [UInt8](Data((formatter.string(from: date) + "Z").utf8)))
     }
 
-    static func bitString(content: [UInt8]) -> [UInt8] {
-        tlv(0x03, content)
-    }
-
-    static func null() -> [UInt8] {
-        [0x05, 0x00]
-    }
+    static func bitString(content: [UInt8]) -> [UInt8] { tlv(0x03, content) }
+    static func null() -> [UInt8] { [0x05, 0x00] }
 
     static func name(commonName: String) -> [UInt8] {
         sequence(content: set(content: sequence(content: tlv(0x06, oidCN) + utf8String(commonName))))
@@ -219,8 +195,7 @@ enum DER {
     private static let oidCN: [UInt8] = [0x55, 0x04, 0x03]
 
     static func algorithmIdentifier(oid components: [UInt8], nullParams: Bool) -> [UInt8] {
-        let params: [UInt8] = nullParams ? null() : []
-        return sequence(content: oid(components) + params)
+        sequence(content: oid(components) + (nullParams ? null() : []))
     }
 
     static func contextSpecific(_ index: UInt8, content: [UInt8]) -> [UInt8] {
