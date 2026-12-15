@@ -21,6 +21,7 @@ final class RemoteViewModel: ObservableObject {
     private(set) var driver: TVDeviceDriver?
     private var pinContinuation: CheckedContinuation<String, Error>?
     private var stateTask: Task<Void, Never>?
+    private var pairingOperationInProgress = false
     private let store = DeviceStore.shared
 
     var showsPointer: Bool {
@@ -93,6 +94,9 @@ final class RemoteViewModel: ObservableObject {
     }
 
     private func startPairingIfPossible() async {
+        guard !pairingOperationInProgress else { return }
+        pairingOperationInProgress = true
+        defer { pairingOperationInProgress = false }
         guard let pairingDriver = driver as? PairingDriver else {
             phase = .failed("Этот драйвер не поддерживает сопряжение")
             return
