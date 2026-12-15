@@ -65,7 +65,7 @@ schemes:
     build:
       targets:
         UniversalTVRemote: all
-        UniversalTVRemoteTests: [test]
+        UniversalTVRemoteTests: [testing]
     test:
       targets:
         - UniversalTVRemoteTests
