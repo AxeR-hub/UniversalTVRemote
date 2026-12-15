@@ -112,8 +112,8 @@ enum SelfSignedCertificate {
         ]
         var identityResult: CFTypeRef?
         let labelStatus = SecItemCopyMatching(labelQuery as CFDictionary, &identityResult)
-        if labelStatus == errSecSuccess, let identity = identityResult as? SecIdentity {
-            return identity
+        if labelStatus == errSecSuccess, let identityResult {
+            return identityResult as! SecIdentity
         }
 
         let persistentQuery: [String: Any] = [
@@ -141,10 +141,10 @@ enum SelfSignedCertificate {
         guard status == errSecSuccess else {
             throw CertificateError.identityCreationFailed("получение SecIdentity: OSStatus \(status)")
         }
-        guard let identity = result as? SecIdentity else {
-            throw CertificateError.identityCreationFailed("Keychain вернул объект, который не является SecIdentity")
+        guard let result else {
+            throw CertificateError.identityCreationFailed("Keychain вернул пустую ссылку SecIdentity")
         }
-        return identity
+        return result as! SecIdentity
     }
 
     static func certificateData(privateKey: SecKey, commonName: String) throws -> Data {
