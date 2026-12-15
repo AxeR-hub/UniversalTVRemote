@@ -302,9 +302,7 @@ struct RemoteView: View {
                     model.cancelPin()
                 }
             case .pairingPrompt:
-                PairingPromptView(kind: model.device.kind) {
-                    Task { await model.pair() }
-                }
+                PairingPromptView(kind: model.device.kind)
             case .connecting:
                 VStack(spacing: 10) {
                     ProgressView()
