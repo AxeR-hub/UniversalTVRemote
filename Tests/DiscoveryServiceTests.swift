@@ -36,6 +36,37 @@ final class DiscoveryServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testSubnetProbeRemoteDriverOutranksDLNARecordFromSameHost() {
+        let dlna = TVDevice(
+            name: "Unknown Renderer",
+            host: "192.168.1.60",
+            port: 49200,
+            kind: .dlna,
+            source: "SSDP",
+            descriptionURL: "http://192.168.1.60:1400/description.xml"
+        )
+        let probe = TVDevice(
+            name: "TV 192.168.1.60",
+            host: "192.168.1.60",
+            port: 6466,
+            kind: .androidTV2,
+            source: "scan"
+        )
+
+        let result = DiscoveryService.deduplicate([dlna, probe])
+
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].kind, .androidTV2)
+        XCTAssertEqual(result[0].port, 6466)
+        XCTAssertEqual(
+            result[0].descriptionURL,
+            "http://192.168.1.60:1400/description.xml"
+        )
+        XCTAssertTrue(result[0].source.contains("scan"))
+        XCTAssertTrue(result[0].source.contains("SSDP"))
+    }
+
+    @MainActor
     func testDeduplicationDoesNotReplaceDiscoveredDLNAPortWithDefaultPort() {
         let first = TVDevice(
             name: "Renderer",
