@@ -74,7 +74,7 @@ final class SubnetProbe: @unchecked Sendable {
             let stateLock = NSLock()
             var finished = false
 
-            func finish(_ result: Bool) {
+            @Sendable func finish(_ result: Bool) {
                 stateLock.lock()
                 let shouldResume = !finished
                 finished = true
