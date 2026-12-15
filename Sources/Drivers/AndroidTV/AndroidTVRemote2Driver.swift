@@ -163,7 +163,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         readerTask?.cancel()
         readerTask = Task { [weak self] in
             for await event in socket.events {
-                guard self != nil else { return }
+                guard let self else { return }
                 switch event {
                 case .connected:
                     tvLog("TLS ready", subsystem: "androidtv2")
@@ -171,7 +171,18 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
                     frames.append(data)
                 case .error(let message):
                     tvLog("Socket error: \(message)", subsystem: "androidtv2")
+                    if self.connected {
+                        self.connected = false
+                        self.keepAliveTask?.cancel()
+                        self.emit(.failed(message))
+                    }
+                    return
                 case .closed:
+                    if self.connected {
+                        self.connected = false
+                        self.keepAliveTask?.cancel()
+                        self.emit(.disconnected)
+                    }
                     return
                 }
             }
