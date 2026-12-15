@@ -54,8 +54,12 @@ final class DiscoveryService: ObservableObject {
 
     private func fetchDescription(_ location: String) async -> UPnPDescriptionParser? {
         guard let url = URL(string: location) else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 3
         do {
-            let (data, _) = try await URLSession.shared.data(from: url)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode) else { return nil }
             let parser = UPnPDescriptionParser()
             parser.parse(data)
             return parser
