@@ -48,11 +48,27 @@ targets:
           NSAllowsLocalNetworking: true
         ITSAppUsesNonExemptEncryption: false
 
+  UniversalTVRemoteTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: UniversalTVRemote
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.universaltvremote.tests
+        GENERATE_INFOPLIST_FILE: YES
+
 schemes:
   UniversalTVRemote:
     build:
       targets:
         UniversalTVRemote: all
+        UniversalTVRemoteTests: [test]
+    test:
+      targets:
+        - UniversalTVRemoteTests
     run:
       config: Debug
     archive:
