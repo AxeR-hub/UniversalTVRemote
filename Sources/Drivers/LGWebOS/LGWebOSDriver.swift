@@ -12,6 +12,7 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     private var responseReaderTask: Task<Void, Never>?
     private let responseLock = NSLock()
     private var responseWaiters: [String: CheckedContinuation<[String: Any], Error>] = [:]
+    private var responseTimeouts: [String: Task<Void, Never>] = [:]
 
     private let stateLock = NSLock()
     private var stateContinuation: AsyncStream<ConnectionState>.Continuation?
@@ -157,7 +158,9 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     private func completeResponse(id: String, result: Result<[String: Any], DriverError>) {
         responseLock.lock()
         let waiter = responseWaiters.removeValue(forKey: id)
+        let timeout = responseTimeouts.removeValue(forKey: id)
         responseLock.unlock()
+        timeout?.cancel()
         guard let waiter else { return }
         switch result {
         case .success(let payload): waiter.resume(returning: payload)
@@ -168,8 +171,11 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     private func failPendingResponses(_ error: DriverError) {
         responseLock.lock()
         let waiters = Array(responseWaiters.values)
+        let timeouts = Array(responseTimeouts.values)
         responseWaiters.removeAll()
+        responseTimeouts.removeAll()
         responseLock.unlock()
+        timeouts.forEach { $0.cancel() }
         waiters.forEach { $0.resume(throwing: error) }
     }
 
@@ -336,11 +342,18 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
 
             // Every outstanding SSAP request has a bounded lifetime. A TV that
             // silently drops a command must not leave the caller suspended forever.
-            Task {
-                try? await Task.sleep(nanoseconds: 12_000_000_000)
-                self.completeResponse(id: requestID, result: .failure(
-                    .connectionFailed("Тайм-аут ответа webOS: \(uri)")))
+            let timeoutTask = Task {
+                do {
+                    try await Task.sleep(nanoseconds: 12_000_000_000)
+                    self.completeResponse(id: requestID, result: .failure(
+                        .connectionFailed("Тайм-аут ответа webOS: \(uri)")))
+                } catch {
+                    return
+                }
             }
+            responseLock.lock()
+            responseTimeouts[requestID] = timeoutTask
+            responseLock.unlock()
 
             Task {
                 do {
