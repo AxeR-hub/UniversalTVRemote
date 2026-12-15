@@ -67,6 +67,8 @@ schemes:
         UniversalTVRemote: all
         UniversalTVRemoteTests: [testing]
     test:
+      environmentVariables:
+        UTR_DISABLE_AUTO_DISCOVERY: "1"
       targets:
         - UniversalTVRemoteTests
     run:
