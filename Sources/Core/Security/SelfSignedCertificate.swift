@@ -44,9 +44,8 @@ enum SelfSignedCertificate {
         return (identity, certificateData)
     }
 
-    /// Adds the certificate to Keychain and resolves its matching private key.
-    /// An identity is the certificate/private-key pair; its certificate is
-    /// uniquely located by the issuer and serial-number attributes.
+    /// Adds the certificate to Keychain and resolves the identity formed by
+    /// its public-key hash and the matching private key's application label.
     static func identity(certificate: SecCertificate) -> SecIdentity? {
         let addCertificate: [String: Any] = [
             kSecClass as String: kSecClassCertificate,
@@ -92,29 +91,44 @@ enum SelfSignedCertificate {
         var tbs: [UInt8] = []
         tbs.append(contentsOf: DER.contextSpecific(0, content: DER.integer(2)))
         tbs.append(contentsOf: DER.integer(serial))
-        // ecdsa-with-SHA256: 1.2.840.10045.4.3.2
-        tbs.append(contentsOf: DER.algorithmIdentifier(oid: [42, 134, 72, 206, 61, 4, 3, 2], nullParams: false))
+        // sha256WithRSAEncryption: 1.2.840.113549.1.1.11
+        let signatureOID: [UInt8] = [42, 134, 72, 134, 247, 13, 1, 1, 11]
+        tbs.append(contentsOf: DER.algorithmIdentifier(oid: signatureOID, nullParams: true))
         tbs.append(contentsOf: DER.name(commonName: commonName))
         tbs.append(contentsOf: DER.name(commonName: commonName))
         tbs.append(contentsOf: DER.sequence(content: DER.utcTime(now) + DER.utcTime(notAfter)))
+        // SubjectPublicKeyInfo for rsaEncryption contains a DER PKCS#1
+        // RSAPublicKey structure inside the BIT STRING.
+        let rsaEncryptionOID: [UInt8] = [42, 134, 72, 134, 247, 13, 1, 1, 1]
         let spki = DER.sequence(content:
-            DER.sequence(content: DER.oid([42, 134, 72, 206, 61, 2, 1]) + DER.oid([42, 134, 72, 206, 61, 3, 1, 7]))
+            DER.algorithmIdentifier(oid: rsaEncryptionOID, nullParams: true)
             + DER.bitString(content: [0] + publicKeyBytes))
         tbs.append(contentsOf: spki)
 
         var signatureError: Unmanaged<CFError>?
         guard let signature = SecKeyCreateSignature(
             privateKey,
-            .ecdsaSignatureMessageX962SHA256,
+            .rsaSignatureMessagePKCS1v15SHA256,
             Data(tbs) as CFData,
             &signatureError) as Data? else {
             throw CertificateError.signingFailed
         }
-        // SecKeyCreateSignature with X9.62 returns an ASN.1 DER ECDSA signature already.
-        let derSignature = [UInt8](signature)
-        let algorithm = DER.sequence(content: DER.oid([42, 134, 72, 206, 61, 4, 3, 2]))
-        let certificate = DER.sequence(content: [UInt8](Data(tbs)) + algorithm + DER.bitString(content: [0] + derSignature))
+        let algorithm = DER.algorithmIdentifier(oid: signatureOID, nullParams: true)
+        let certificate = DER.sequence(content: [UInt8](Data(tbs)) + algorithm + DER.bitString(content: [0] + [UInt8](signature)))
         return Data(certificate)
+    }
+
+    static func rsaPublicKeyNumbers(from certificate: SecCertificate) throws -> (modulus: [UInt8], exponent: [UInt8]) {
+        guard let publicKey = SecCertificateCopyKey(certificate),
+              let attributes = SecKeyCopyAttributes(publicKey) as? [String: Any],
+              (attributes[kSecAttrKeyType as String] as? String) == (kSecAttrKeyTypeRSA as String) else {
+            throw CertificateError.signingFailed
+        }
+        let encoded = try externalKeyBytes(publicKey)
+        guard let numbers = DER.rsaPublicKeyNumbers(encoded) else {
+            throw CertificateError.signingFailed
+        }
+        return numbers
     }
 
     private static func externalKeyBytes(_ key: SecKey) throws -> [UInt8] {
@@ -207,5 +221,48 @@ enum DER {
 
     static func contextSpecific(_ index: UInt8, content: [UInt8]) -> [UInt8] {
         tlv(0xA0 | index, content)
+    }
+
+    static func rsaPublicKeyNumbers(_ encoded: [UInt8]) -> (modulus: [UInt8], exponent: [UInt8])? {
+        var offset = 0
+        guard let sequence = readTLV(encoded, offset: &offset), sequence.tag == 0x30,
+              offset == encoded.count else { return nil }
+        var innerOffset = 0
+        guard let modulus = readTLV(sequence.value, offset: &innerOffset), modulus.tag == 0x02,
+              let exponent = readTLV(sequence.value, offset: &innerOffset), exponent.tag == 0x02,
+              innerOffset == sequence.value.count else { return nil }
+        return (unsigned(modulus.value), unsigned(exponent.value))
+    }
+
+    private static func unsigned(_ bytes: [UInt8]) -> [UInt8] {
+        var value = bytes
+        while value.count > 1 && value.first == 0 { value.removeFirst() }
+        return value
+    }
+
+    private static func readTLV(_ bytes: [UInt8], offset: inout Int) -> (tag: UInt8, value: [UInt8])? {
+        guard offset + 2 <= bytes.count else { return nil }
+        let tag = bytes[offset]
+        offset += 1
+        let firstLength = bytes[offset]
+        offset += 1
+        let length: Int
+        if firstLength & 0x80 == 0 {
+            length = Int(firstLength)
+        } else {
+            let count = Int(firstLength & 0x7F)
+            guard count > 0, count <= MemoryLayout<Int>.size, offset + count <= bytes.count else { return nil }
+            var decoded = 0
+            for _ in 0..<count {
+                guard decoded <= (Int.max >> 8) else { return nil }
+                decoded = (decoded << 8) | Int(bytes[offset])
+                offset += 1
+            }
+            length = decoded
+        }
+        guard length >= 0, offset + length <= bytes.count else { return nil }
+        let value = Array(bytes[offset..<(offset + length)])
+        offset += length
+        return (tag, value)
     }
 }
