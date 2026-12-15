@@ -38,7 +38,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 
     private func currentIdentity() throws -> (identity: SecIdentity, certificateID: String) {
         if let certID = storedCredentials.certificateID,
-           let key = KeychainStore.loadPrivateKey(tag: "key.\(certID)"),
+           KeychainStore.loadPrivateKey(tag: "key.\(certID)") != nil,
            let certData = KeychainStore.getData(account: "cert.\(certID)"),
            let certificate = SecCertificateCreateWithData(nil, certData as CFData),
            let identity = SelfSignedCertificate.identity(certificate: certificate) {
