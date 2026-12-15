@@ -54,6 +54,24 @@ final class DeviceStore: ObservableObject {
         persist()
     }
 
+    func resetTLSTrust(for device: TVDevice) {
+        let ports: [Int]
+        switch device.kind {
+        case .androidTV2, .androidTVLegacy:
+            ports = [6466, 6467]
+        case .webOS:
+            ports = [3001]
+        case .tizen:
+            ports = [8002]
+        case .dlna:
+            ports = []
+        }
+        let host = device.host.lowercased()
+        for port in ports {
+            KeychainStore.remove(account: "tls.pin.\\(host).\\(port)")
+        }
+    }
+
     func credentials(for device: TVDevice) -> DriverCredentials {
         guard let data = KeychainStore.getData(account: "credentials.\(device.id)"),
               let stored = try? JSONDecoder().decode(DriverCredentials.self, from: data) else {
