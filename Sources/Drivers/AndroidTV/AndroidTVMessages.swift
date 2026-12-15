@@ -101,6 +101,19 @@ enum AndroidTVRemoteField {
 }
 
 enum AndroidTVMessages {
+    // Android TV Remote v2 messages are prefixed by a 4-byte big-endian length.
+    static func framed(_ message: Data) -> Data {
+        let length = UInt32(clamping: message.count)
+        var frame = Data([
+            UInt8(truncatingIfNeeded: length >> 24),
+            UInt8(truncatingIfNeeded: length >> 16),
+            UInt8(truncatingIfNeeded: length >> 8),
+            UInt8(truncatingIfNeeded: length)
+        ])
+        frame.append(message)
+        return frame
+    }
+
     static func pairingRequest(serviceName: String, clientName: String) -> Data {
         var payload = Protobuf.string(field: 1, serviceName)
         payload += Protobuf.string(field: 2, clientName)
@@ -191,7 +204,7 @@ enum AndroidTVMessages {
         let ok = reader.forEachField { reader, field, wire in
             switch field {
             case AndroidTVPairingField.status:
-                guard let value = reader.readVarint() else { return false }
+                guard wire == .varint, let value = reader.readVarint() else { return false }
                 result.status = value
                 return true
             case AndroidTVPairingField.protocolVersion:
@@ -200,7 +213,8 @@ enum AndroidTVMessages {
                  AndroidTVPairingField.pairingOptionAck,
                  AndroidTVPairingField.pairingConfigurationAck,
                  AndroidTVPairingField.pairingSecretAck:
-                guard let sub = reader.readLengthDelimited() else { return false }
+                guard wire == .lengthDelimited,
+                      let sub = reader.readLengthDelimited() else { return false }
                 result.payloadField = field
                 var subReader = Protobuf.Reader(sub)
                 while let (subField, subWire) = subReader.readTag() {
@@ -233,24 +247,18 @@ enum AndroidTVMessages {
             if field == AndroidTVRemoteField.protocolVersion {
                 return reader.skip(wire: wire)
             }
-            guard let sub = reader.readLengthDelimited() else { return false }
+            guard wire == .lengthDelimited, let sub = reader.readLengthDelimited() else { return false }
             result.payloadField = field
             var subReader = Protobuf.Reader(sub)
             while let (subField, subWire) = subReader.readTag() {
                 switch (field, subField) {
                 case (AndroidTVRemoteField.remoteError, 1):
-                    if let value = subReader.readVarint() {
-                        result.errorCode = Int32(truncatingIfNeeded: value)
-                    } else {
-                        return false
-                    }
+                    guard subWire == .varint, let value = subReader.readVarint() else { return false }
+                    result.errorCode = Int32(truncatingIfNeeded: value)
                 case (AndroidTVRemoteField.remoteButtonPress, 1),
                      (AndroidTVRemoteField.remoteButtonRelease, 1):
-                    if let value = subReader.readVarint() {
-                        result.keyCode = Int32(truncatingIfNeeded: value)
-                    } else {
-                        return false
-                    }
+                    guard subWire == .varint, let value = subReader.readVarint() else { return false }
+                    result.keyCode = Int32(truncatingIfNeeded: value)
                 default:
                     if !subReader.skip(wire: subWire) {
                         return false
