@@ -60,7 +60,7 @@ final class SpeechRecognizer: ObservableObject {
         try audioSession.setCategory(
             .playAndRecord,
             mode: .measurement,
-            options: [.defaultToSpeaker, .duckOthers, .allowBluetooth]
+            options: [.defaultToSpeaker, .duckOthers, .allowBluetoothHFP]
         )
         try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
 
