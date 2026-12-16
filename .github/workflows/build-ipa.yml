@@ -150,3 +150,4 @@ jobs:
           files: UniversalTVRemote.ipa
           prerelease: ${{ contains(github.ref_name, '-beta') }}
           fail_on_unmatched_files: true
+          skip_if_release_exists: true
