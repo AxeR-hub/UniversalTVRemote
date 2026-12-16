@@ -221,41 +221,31 @@ struct RemoteView: View {
 
     @MainActor
     private func synchronizeSearchText(with driver: AndroidTVRemote2Driver) async {
-        var observed = driver.activeTextField
-        var sentText = observed?.text ?? ""
-        if observed != nil { searchText = sentText }
-        var unconfirmed: [String] = []
+        var field = driver.activeTextField?.field
+        var sync = AndroidTVTextSync(text: driver.activeTextField?.text ?? "")
+        if field != nil { searchText = sync.draft }
 
         while !Task.isCancelled {
             do {
-                try await Task.sleep(nanoseconds: 180_000_000)
+                try await Task.sleep(nanoseconds: 60_000_000)
                 guard let current = driver.activeTextField else {
                     liveTextStatus = "Откройте поле ввода на ТВ"
                     continue
                 }
                 liveTextStatus = nil
-                if observed?.field != current.field {
-                    observed = current
-                    searchText = current.text
-                    sentText = current.text
-                    unconfirmed.removeAll()
+                if field != current.field {
+                    field = current.field
+                    sync = AndroidTVTextSync(text: current.text)
+                    searchText = sync.draft
                     continue
                 }
-                if observed != current {
-                    observed = current
-                    if let index = unconfirmed.lastIndex(of: current.text) {
-                        unconfirmed.removeFirst(index + 1)
-                    } else if unconfirmed.isEmpty {
-                        if searchText == sentText { searchText = current.text }
-                        sentText = current.text
-                    }
-                }
-                let target = searchText
-                guard target != sentText else { continue }
-                try await driver.updateTextField(current.field, from: sentText, to: target)
-                sentText = target
-                unconfirmed.append(target)
-                if unconfirmed.count > 32 { unconfirmed.removeFirst() }
+                let clock = ProcessInfo.processInfo.systemUptime
+                sync.edit(searchText, at: clock)
+                sync.receive(current.text, at: clock)
+                if searchText != sync.draft { searchText = sync.draft }
+                guard let update = sync.nextUpdate(at: clock) else { continue }
+                try await driver.updateTextField(current.field, from: update.previous, to: update.target)
+                sync.didSend(update.target, at: ProcessInfo.processInfo.systemUptime)
             } catch is CancellationError {
                 return
             } catch {
@@ -357,7 +347,8 @@ struct RemoteView: View {
             mode: .touchpad,
             showsPointer: model.showsPointer,
             onMove: { dx, dy in model.movePointer(dx: dx, dy: dy) },
-            onClick: { model.clickPointer() },
+            onClick: { model.showsPointer ? model.clickPointer() : model.press(.ok) },
+            onCenter: { model.press(.ok) },
             onSwipe: { key in model.press(key) },
             onScroll: { dx, dy in model.scrollPointer(dx: dx, dy: dy) },
             onBack: { model.press(.back) },
