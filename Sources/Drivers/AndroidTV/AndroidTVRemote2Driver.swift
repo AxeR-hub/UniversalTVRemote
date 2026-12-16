@@ -9,8 +9,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     private var readerTask: Task<Void, Never>?
     private var connected = false
     private var negotiatedFeatures: Int32 = 0
-    private var imeCounter: Int32 = 0
-    private var imeFieldCounter: Int32 = 0
+    private var imeState = AndroidTVIMEState()
     private var imeSelectionStart: Int32 = 0
     private var imeSelectionEnd: Int32 = 0
     private let imeStateLock = NSLock()
@@ -152,8 +151,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 
         imeStateLock.lock()
         negotiatedFeatures = 0
-        imeCounter = 0
-        imeFieldCounter = 0
+        imeState = AndroidTVIMEState()
         imeSelectionStart = 0
         imeSelectionEnd = 0
         imeStateLock.unlock()
@@ -224,12 +222,11 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     private func handleRemoteMessage(_ bytes: [UInt8]) {
         guard let message = AndroidTVMessages.parseRemote(bytes) else { return }
         imeStateLock.lock()
-        if let counter = message.imeCounter { imeCounter = counter }
-        if let fieldCounter = message.imeFieldCounter { imeFieldCounter = fieldCounter }
+        imeState.update(from: message)
         if let start = message.selectionStart { imeSelectionStart = start }
         if let end = message.selectionEnd { imeSelectionEnd = end }
-        let currentFieldCounter = imeFieldCounter
-        let currentCounter = imeCounter
+        let currentFieldCounter = imeState.fieldCounter
+        let currentCounter = imeState.counter
         let currentSelectionStart = imeSelectionStart
         let currentSelectionEnd = imeSelectionEnd
         imeStateLock.unlock()
@@ -300,11 +297,15 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             throw DriverError.unsupported("Телевизор не поддерживает клавиатурный ввод IME")
         }
         imeStateLock.lock()
-        let fieldCounter = imeFieldCounter
-        let textCounter = imeCounter
+        let input = imeState
         let selectionStart = imeSelectionStart
         let selectionEnd = imeSelectionEnd
         imeStateLock.unlock()
+        guard input.hasField else {
+            throw DriverError.unsupported("откройте поле ввода на телевизоре пультом и повторите отправку")
+        }
+        let fieldCounter = input.fieldCounter
+        let textCounter = input.counter
         tvLog(
             "Sending IME text: utf16Length=\(text.utf16.count), field=\(fieldCounter), textCounter=\(textCounter), tvSelection=\(selectionStart)...\(selectionEnd)",
             subsystem: "androidtv2"
@@ -361,13 +362,13 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func openSettings() async throws {
-        // Android TV Remote v2 expects a URI in APP_LINK_LAUNCH_REQUEST,
-        // not an Android package name. Sending "com.android.tv.settings"
-        // as an app link can make the TV reject the command and close TLS.
-        // Use the standard Settings key event instead; it keeps the current
-        // Remote session alive and is handled by the TV's own key dispatcher.
-        tvLog("Opening Android TV settings with KEYCODE_SETTINGS", subsystem: "androidtv2")
-        try await openQuickSettings()
+        guard capabilities.contains(.apps) else {
+            try await openQuickSettings()
+            return
+        }
+        try await sendRaw(AndroidTVMessages.remoteAppLinkLaunchRequest(
+            appLink: AndroidTVMessages.systemSettingsIntent
+        ))
     }
 
     func openQuickSettings() async throws {

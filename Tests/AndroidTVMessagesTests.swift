@@ -80,6 +80,32 @@ final class AndroidTVMessagesTests: XCTestCase {
         )
     }
 
+    func testSystemSettingsUsesAndroidSettingsIntent() throws {
+        let url = try XCTUnwrap(URL(string: AndroidTVMessages.systemSettingsIntent))
+        XCTAssertEqual(url.scheme, "intent")
+        XCTAssertEqual(url.fragment, "Intent;action=android.settings.SETTINGS;end")
+    }
+
+    func testFocusedIMECountersSurviveAnOlderBatchUpdate() throws {
+        let status = Protobuf.int32(field: 1, 17)
+        let app = Protobuf.int32(field: 1, 23)
+        let focus = Protobuf.message(field: 20,
+            Protobuf.message(field: 1, app) + Protobuf.message(field: 2, status))
+        let batch = Protobuf.message(field: 21,
+            Protobuf.int32(field: 1, 4) + Protobuf.int32(field: 2, 5))
+        var ime = AndroidTVIMEState()
+        XCTAssertFalse(ime.hasField)
+        ime.update(from: try XCTUnwrap(AndroidTVMessages.parseRemote(focus)))
+        ime.update(from: try XCTUnwrap(AndroidTVMessages.parseRemote(batch)))
+        XCTAssertTrue(ime.hasField)
+        XCTAssertEqual(ime.counter, 23)
+        XCTAssertEqual(ime.fieldCounter, 17)
+
+        let blur = Protobuf.message(field: 20, Protobuf.message(field: 1, app))
+        ime.update(from: try XCTUnwrap(AndroidTVMessages.parseRemote(blur)))
+        XCTAssertFalse(ime.hasField)
+    }
+
     func testImeBatchEditUsesProtocolCountersAndUTF16InsertionOffset() {
         let text = "A🙂Б"
         // A + supplementary-plane emoji + Cyrillic letter = 4 UTF-16 code units.

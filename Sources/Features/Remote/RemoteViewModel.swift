@@ -340,7 +340,7 @@ final class RemoteViewModel: ObservableObject {
     func voiceSearch(_ query: String) {
         // Dictation belongs in the TV's currently focused input. Sending the
         // SEARCH key first would leave a browser field and open global search.
-        submitText(query, pressEnter: true)
+        submitText(query, pressEnter: false)
     }
 
     func resetTLSTrust() async {
