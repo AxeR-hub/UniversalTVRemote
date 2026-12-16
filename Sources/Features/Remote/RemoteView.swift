@@ -315,6 +315,9 @@ struct RemoteView: View {
                         }
                     }
                 }
+                if model.device.kind == .androidTV2 {
+                    Button("Настройки Thomson / TCL") { model.openTCLSettings() }
+                }
                 Button("Диагностика сети") { showDiagnostics = true }
                 Button("Переподключить") {
                     Task { await model.connect() }
