@@ -342,7 +342,9 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             throw DriverError.unsupported("активное поле на телевизоре изменилось")
         }
         let common = zip(previous, text).prefix { $0.0 == $0.1 }.count
-        try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.moveEnd))
+        if common < previous.count {
+            try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.moveEnd))
+        }
         for _ in previous.dropFirst(common) {
             try Task.checkCancellation()
             guard activeTextField?.field == field else { return }
@@ -396,7 +398,8 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func openSettings() async throws {
-        try await press(.menu)
+        tvLog("Opening TV media context menu (KEYCODE_TV_MEDIA_CONTEXT_MENU)", subsystem: "androidtv2")
+        try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.tvMediaContextMenu))
     }
 
     func openQuickSettings() async throws {

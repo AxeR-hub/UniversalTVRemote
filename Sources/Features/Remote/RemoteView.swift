@@ -7,6 +7,7 @@ struct RemoteView: View {
     @State private var showDiagnostics = false
     @State private var showTLSResetConfirmation = false
     @State private var searchText = ""
+    @State private var liveTextStatus: String?
     @FocusState private var searchFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -49,16 +50,8 @@ struct RemoteView: View {
             }
         }
         .sheet(isPresented: $showKeyboard) {
-            Group {
-                if let driver = model.driver as? AndroidTVRemote2Driver {
-                    AndroidLiveKeyboard(driver: driver) { text, enter in
-                        model.submitText(text, pressEnter: enter)
-                    }
-                } else {
-                    KeyboardSheet { text, enter in
-                        model.submitText(text, pressEnter: enter)
-                    }
-                }
+            KeyboardSheet { text, enter in
+                model.submitText(text, pressEnter: enter)
             }
             .presentationDetents([.medium, .large])
         }
@@ -180,18 +173,19 @@ struct RemoteView: View {
                 .focused($searchFocused)
                 .font(.system(.subheadline, design: .rounded))
                 .foregroundStyle(.white)
-                .submitLabel(.search)
+                .submitLabel(model.device.kind == .androidTV2 ? .done : .search)
                 .onSubmit {
-                    let query = searchText
-                    searchText = ""
-                    searchFocused = false
-                    model.voiceSearch(query)
+                    if model.device.kind != .androidTV2 {
+                        model.voiceSearch(searchText)
+                        searchText = ""
+                        searchFocused = false
+                    }
                 }
 
-            if !searchText.isEmpty {
+            if !searchText.isEmpty && (searchFocused || model.device.kind != .androidTV2) {
                 Button {
+                    searchFocused = model.device.kind == .androidTV2
                     searchText = ""
-                    searchFocused = false
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.white.opacity(0.4))
@@ -206,6 +200,69 @@ struct RemoteView: View {
             Capsule().fill(Color.white.opacity(0.08))
         )
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        .task(id: searchFocused) {
+            if searchFocused, let driver = model.driver as? AndroidTVRemote2Driver {
+                await synchronizeSearchText(with: driver)
+            } else {
+                liveTextStatus = nil
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if let liveTextStatus {
+                Text(liveTextStatus)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .offset(x: 12, y: 14)
+                    .allowsHitTesting(false)
+            }
+        }
+
+    }
+
+    @MainActor
+    private func synchronizeSearchText(with driver: AndroidTVRemote2Driver) async {
+        var observed = driver.activeTextField
+        var sentText = observed?.text ?? ""
+        if observed != nil { searchText = sentText }
+        var unconfirmed: [String] = []
+
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(nanoseconds: 180_000_000)
+                guard let current = driver.activeTextField else {
+                    liveTextStatus = "Откройте поле ввода на ТВ"
+                    continue
+                }
+                liveTextStatus = nil
+                if observed?.field != current.field {
+                    observed = current
+                    searchText = current.text
+                    sentText = current.text
+                    unconfirmed.removeAll()
+                    continue
+                }
+                if observed != current {
+                    observed = current
+                    if let index = unconfirmed.lastIndex(of: current.text) {
+                        unconfirmed.removeFirst(index + 1)
+                    } else if unconfirmed.isEmpty {
+                        if searchText == sentText { searchText = current.text }
+                        sentText = current.text
+                    }
+                }
+                let target = searchText
+                guard target != sentText else { continue }
+                try await driver.updateTextField(current.field, from: sentText, to: target)
+                sentText = target
+                unconfirmed.append(target)
+                if unconfirmed.count > 32 { unconfirmed.removeFirst() }
+            } catch is CancellationError {
+                return
+            } catch {
+                liveTextStatus = error.localizedDescription
+                return
+            }
+        }
     }
 
     private var cornerRow: some View {
@@ -250,7 +307,13 @@ struct RemoteView: View {
             }
             Section {
                 if model.hasTextInput {
-                    Button("Ввести текст") { showKeyboard = true }
+                    Button("Ввести текст") {
+                        if model.device.kind == .androidTV2 {
+                            searchFocused = true
+                        } else {
+                            showKeyboard = true
+                        }
+                    }
                 }
                 Button("Диагностика сети") { showDiagnostics = true }
                 Button("Переподключить") {
