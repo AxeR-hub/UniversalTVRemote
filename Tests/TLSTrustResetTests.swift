@@ -25,4 +25,14 @@ final class TLSTrustResetTests: XCTestCase {
         XCTAssertEqual(KeychainStore.getString(account: webOSPin), "keep-webos-certificate")
         XCTAssertEqual(KeychainStore.getString(account: credentials), "keep-pairing-token")
     }
+
+    func testFirstUseTrustCannotOverwriteExistingRecord() throws {
+        let account = "tls.test.\(UUID().uuidString)"
+        defer { KeychainStore.remove(account: account) }
+
+        XCTAssertNil(try KeychainStore.trustRecord(account: account))
+        XCTAssertTrue(try KeychainStore.insertTrustRecord("first", account: account))
+        XCTAssertFalse(try KeychainStore.insertTrustRecord("second", account: account))
+        XCTAssertEqual(try KeychainStore.trustRecord(account: account), "first")
+    }
 }
