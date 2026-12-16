@@ -2,7 +2,7 @@ name: Build iOS IPA
 
 on:
   push:
-    branches: [main, "fix/**"]
+    branches: [main, "fix/**", "release-assets/**"]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -149,5 +149,18 @@ jobs:
           body_path: RELEASE_NOTES.md
           files: UniversalTVRemote.ipa
           prerelease: ${{ contains(github.ref_name, '-beta') }}
+          fail_on_unmatched_files: true
+          skip_if_release_exists: true
+
+      - name: Publish uploaded beta IPA
+        if: startsWith(github.ref, 'refs/heads/release-assets/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-beta.1
+          target_commitish: main
+          name: Universal TV Remote v1.0.0-beta.1
+          body_path: RELEASE_NOTES.md
+          files: release-assets/UniversalTVRemote-1.0.0-beta.1.ipa
+          prerelease: true
           fail_on_unmatched_files: true
           skip_if_release_exists: true
