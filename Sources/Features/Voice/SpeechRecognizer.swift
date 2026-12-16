@@ -13,6 +13,7 @@ final class SpeechRecognizer: ObservableObject {
     private var recognitionTask: SFSpeechRecognitionTask?
     private let audioEngine = AVAudioEngine()
     private var inputTapInstalled = false
+    private var recordingID: UUID?
 
     func prepare(localeIdentifier: String = "ru-RU") async -> Bool {
         stop()
@@ -67,7 +68,7 @@ final class SpeechRecognizer: ObservableObject {
         // Prefer the iPhone's built-in microphone even if another audio route
         // (for example, a Bluetooth accessory) is available.
         if let builtInMic = audioSession.availableInputs?.first(where: { $0.portType == .builtInMic }) {
-            try audioSession.setPreferredInput(builtInMic)
+            try? audioSession.setPreferredInput(builtInMic)
         }
 
         let inputNode = audioEngine.inputNode
@@ -100,12 +101,15 @@ final class SpeechRecognizer: ObservableObject {
 
         isListening = true
         statusText = "Говорите…"
+        let recordingID = UUID()
+        self.recordingID = recordingID
         recognitionTask = recognizer.recognitionTask(with: recognitionRequest) { [weak self] result, error in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.recordingID == recordingID else { return }
                 if let result {
                     self.transcript = result.bestTranscription.formattedString
                     if result.isFinal {
+                        self.recordingID = nil
                         self.statusText = "Речь распознана. Можно отправить текст на ТВ."
                         self.isListening = false
                         self.tearDownAudio(deactivateSession: true)
@@ -114,6 +118,7 @@ final class SpeechRecognizer: ObservableObject {
                     }
                 }
                 if let error {
+                    self.recordingID = nil
                     self.statusText = "Ошибка распознавания: \(error.localizedDescription)"
                     self.isListening = false
                     self.tearDownAudio(deactivateSession: true)
@@ -125,6 +130,7 @@ final class SpeechRecognizer: ObservableObject {
     }
 
     func stop() {
+        recordingID = nil
         if isListening {
             statusText = transcript.isEmpty
                 ? "Запись остановлена — речь не распознана"
