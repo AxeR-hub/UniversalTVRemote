@@ -8,6 +8,14 @@
 
 > **Проверено на реальном телевизоре:** Thomson на Android TV 9, прошивка `V8-R41KT01-LF1V364.009097` (UnionTV). Проверка других марок и моделей на реальном оборудовании пока не проводилась. Реализация драйвера или успешные unit-тесты сами по себе не подтверждают совместимость с конкретным телевизором.
 
+## О проекте
+
+Universal TV Remote — независимый эксперимент энтузиаста, выросший из обычного бытового раздражения: хотелось управлять телевизором с телефона, но многие опробованные приложения в бесплатной версии были перегружены рекламой, а некоторые работали нестабильно или не подключались к телевизору. Вместо ещё одного приложения с навязчивыми баннерами автор решил разобраться в протоколах Smart TV и попробовать сделать простой пульт для повседневного использования.
+
+Проект развивается как открытый эксперимент: здесь можно проверять идеи, находить ошибки и постепенно расширять поддержку телевизоров. Сейчас это публичная beta, совместимость вручную проверена только на Thomson Android TV.
+
+**Автор идеи и проекта:** AxeR-hub. **AI-ассистент разработки:** Codex.
+
 ## Статус бета-версии
 
 - Работают подключение к проверенному Thomson, основные команды пульта, ввод текста с телефона и голосовой ввод в активное поле ТВ.
@@ -83,6 +91,14 @@ Tests/            unit-тесты протоколов, сопряжения, б
 Universal TV Remote is an iPhone app for controlling Smart TVs over a local Wi-Fi network. It is in **public beta**: the app builds and automated tests run, but compatibility still needs to be confirmed across real TV models.
 
 > **Tested on real hardware:** a Thomson TV running Android TV 9, firmware `V8-R41KT01-LF1V364.009097` (UnionTV). Other brands and models have not yet been tested on real hardware. Having a driver in the code or passing unit tests does not guarantee compatibility with a specific TV.
+
+### About this project
+
+Universal TV Remote is an independent experiment started by a TV-tech enthusiast after a familiar frustration: they wanted a simple way to control a TV from a phone, but many free remote apps they tried were crowded with ads, while others were unreliable or would not connect at all. Rather than build another ad-heavy remote, the author decided to explore Smart TV protocols and see if a practical everyday remote could be made.
+
+The project is an open experiment: ideas can be tested, bugs reported, and TV support expanded over time. It is currently in public beta and has been manually tested only with a Thomson Android TV.
+
+**Project creator:** AxeR-hub. **AI development assistant:** Codex.
 
 ### Beta status
 
