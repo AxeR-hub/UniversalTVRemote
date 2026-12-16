@@ -6,9 +6,7 @@ final class SubnetProbe: @unchecked Sendable {
         (6466, .androidTV2),
         (6467, .androidTV2),
         (3001, .webOS),
-        (3000, .webOS),
-        (8002, .tizen),
-        (8001, .tizen)
+        (8002, .tizen)
     ]
 
     func scan(timeout: TimeInterval) async -> [TVDevice] {

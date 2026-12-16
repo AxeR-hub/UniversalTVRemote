@@ -22,6 +22,7 @@ final class RemoteViewModel: ObservableObject {
     private var pinContinuation: CheckedContinuation<String, Error>?
     private var stateTask: Task<Void, Never>?
     private var pairingOperationInProgress = false
+    private var retryPairing = false
     private var connectOperationInProgress = false
     private let store = DeviceStore.shared
 
@@ -77,7 +78,11 @@ final class RemoteViewModel: ObservableObject {
 
     func connect() async {
         guard !pairingOperationInProgress else { return }
-        await connectDriver()
+        if retryPairing {
+            await startPairingIfPossible()
+        } else {
+            await connectDriver()
+        }
     }
 
     private func connectDriver() async {
@@ -103,28 +108,33 @@ final class RemoteViewModel: ObservableObject {
     }
 
     private func startPairingIfPossible() async {
-        guard !pairingOperationInProgress else { return }
+        guard !pairingOperationInProgress, !connectOperationInProgress else { return }
         pairingOperationInProgress = true
         defer { pairingOperationInProgress = false }
         guard let pairingDriver = driver as? PairingDriver else {
             phase = .failed("Этот драйвер не поддерживает сопряжение")
             return
         }
-        phase = device.kind == .androidTV2 || device.kind == .androidTVLegacy ? .awaitingPin : .pairingPrompt
+        phase = device.kind.pairingCodeLength > 0 ? .connecting : .pairingPrompt
         do {
             try await pairingDriver.pair(pinProvider: { [weak self] in
                 guard let self else { throw DriverError.pairingFailed("Экран закрыт") }
                 return try await self.requestPin()
             })
+            retryPairing = false
+            guard stateTask != nil, !Task.isCancelled else { return }
             lastAction = "Сопряжение выполнено"
             await connectDriver()
         } catch {
+            retryPairing = true
             phase = .failed(error.localizedDescription)
         }
     }
 
     private func requestPin() async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
+        try Task.checkCancellation()
+        guard stateTask != nil else { throw CancellationError() }
+        return try await withCheckedThrowingContinuation { continuation in
             pinContinuation = continuation
             phase = .awaitingPin
         }
@@ -132,16 +142,17 @@ final class RemoteViewModel: ObservableObject {
 
     func submitPin(_ pin: String) {
         let normalized = device.kind.normalizedPairingCode(pin)
-        guard normalized.count == device.kind.pairingCodeLength else { return }
-        phase = .connecting
-        pinContinuation?.resume(returning: normalized)
+        guard !normalized.isEmpty, let continuation = pinContinuation else { return }
         pinContinuation = nil
+        phase = .connecting
+        continuation.resume(returning: normalized)
     }
 
     func cancelPin() {
-        phase = .failed("Сопряжение отменено")
-        pinContinuation?.resume(throwing: DriverError.pairingFailed("Отменено пользователем"))
+        guard let continuation = pinContinuation else { return }
         pinContinuation = nil
+        phase = .failed("Сопряжение отменено")
+        continuation.resume(throwing: DriverError.pairingFailed("Отменено пользователем"))
     }
 
     private func syncPhase(_ state: ConnectionState) {
@@ -155,7 +166,7 @@ final class RemoteViewModel: ObservableObject {
         case .failed(let message):
             if !pairingOperationInProgress { phase = .failed(message) }
         case .disconnected:
-            if !pairingOperationInProgress { phase = .idle }
+            if !pairingOperationInProgress && !retryPairing { phase = .idle }
         case .idle:
             break
         }
@@ -341,6 +352,7 @@ final class RemoteViewModel: ObservableObject {
 
     func stop() {
         stateTask?.cancel()
+        stateTask = nil
         pinContinuation?.resume(throwing: DriverError.pairingFailed("Экран закрыт"))
         pinContinuation = nil
         Task { await driver?.disconnect() }

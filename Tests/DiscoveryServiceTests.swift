@@ -112,7 +112,7 @@ final class DiscoveryServiceTests: XCTestCase {
     func testSubnetProbeIncludesSecureAndPairingPorts() {
         let ports = Set(SubnetProbe.portKinds.map(\.port))
 
-        XCTAssertTrue(ports.isSuperset(of: Set([6466, 6467, 3000, 3001, 8001, 8002])))
+        XCTAssertEqual(ports, Set([6466, 6467, 3001, 8002]))
     }
     func testDLNAControlURLResolutionHandlesDescriptionDirectoryAndRootPaths() throws {
         let descriptionURL = try XCTUnwrap(
