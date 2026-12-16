@@ -1,5 +1,9 @@
 # Universal TV Remote for iOS
 
+[Русский](#русский) · [English](#english)
+
+## Русский
+
 Приложение-пульт для управления Smart TV с iPhone через локальную Wi-Fi сеть. Проект находится в стадии **публичного бета-тестирования**: сборка, автоматические тесты и основной сценарий проверены, но совместимость с разными моделями телевизоров ещё предстоит подтвердить.
 
 > **Проверено на реальном телевизоре:** Thomson на Android TV 9, прошивка `V8-R41KT01-LF1V364.009097` (UnionTV). Проверка других марок и моделей на реальном оборудовании пока не проводилась. Реализация драйвера или успешные unit-тесты сами по себе не подтверждают совместимость с конкретным телевизором.
@@ -28,7 +32,7 @@
 
 1. Откройте раздел [Releases](https://github.com/AxeR-hub/UniversalTVRemote/releases) и выберите нужную предварительную версию.
 2. Скачайте IPA, приложенный к релизу.
-3. IPA из GitHub Actions не подписывается сертификатом Apple. Перед установкой его нужно подписать для своего iPhone, например с помощью Sideloadly и собственного Apple ID.
+3. Подпишите IPA для своего iPhone через [AltStore](https://altstore.io/) или [Sideloadly](https://sideloadly.io/) с помощью собственного Apple ID. Бесплатную подпись обычно нужно обновлять примерно раз в 7 дней.
 4. Подключите iPhone и телевизор к одной Wi-Fi сети, откройте приложение и разрешите доступ к локальной сети.
 5. Найдите телевизор и выполните сопряжение. Для Android TV введите PIN, показанный на экране телевизора.
 
@@ -36,7 +40,7 @@
 
 ## Сборка и проверки
 
-Проект использует SwiftUI, Swift Concurrency и XcodeGen. Для локальной сборки требуется macOS с Xcode и XcodeGen. GitHub Actions проверяет Privacy Manifest, запускает XCTest в iOS Simulator и собирает неподписанный IPA.
+Проект использует SwiftUI, Swift Concurrency и XcodeGen. Для локальной сборки требуется macOS с Xcode и XcodeGen. GitHub Actions проверяет Privacy Manifest, запускает XCTest в iOS Simulator и собирает неподписанный IPA. Для сборки в облаке можно зарегистрироваться на [Codemagic](https://codemagic.io/): новым аккаунтам может быть доступен пробный период или бесплатные минуты/дни сборки; актуальные условия зависят от аккаунта и тарифа.
 
 ```bash
 brew install xcodegen
@@ -70,4 +74,80 @@ Sources/
 ├── Drivers/      Android TV, LG webOS, Samsung Tizen и DLNA
 └── Features/     устройства, сопряжение, пульт, ввод текста, голос и диагностика
 Tests/            unit-тесты протоколов, сопряжения, безопасности и пульта
+```
+
+---
+
+## English
+
+Universal TV Remote is an iPhone app for controlling Smart TVs over a local Wi-Fi network. It is in **public beta**: the app builds and automated tests run, but compatibility still needs to be confirmed across real TV models.
+
+> **Tested on real hardware:** a Thomson TV running Android TV 9, firmware `V8-R41KT01-LF1V364.009097` (UnionTV). Other brands and models have not yet been tested on real hardware. Having a driver in the code or passing unit tests does not guarantee compatibility with a specific TV.
+
+### Beta status
+
+- Connecting to the tested Thomson TV, core remote controls, phone-to-TV text input, and voice input in an active TV text field work.
+- The remote layout stays in place while the iPhone keyboard is open.
+- Tapping the joystick center sends OK / Enter.
+- **Known issue:** the TV settings and input-source buttons do not open their menus on the tested TV. These functions are currently unsupported.
+- Android TV / Google TV, LG webOS, Samsung Tizen, and DLNA drivers exist to varying degrees, but have not been validated on their respective real devices.
+
+Please report bugs through [GitHub Issues](https://github.com/AxeR-hub/UniversalTVRemote/issues). Include your phone model and iOS version, TV model and firmware, reproduction steps, and expected behavior. Do not include passwords, pairing PINs, tokens, or other secrets.
+
+### Features
+
+- Discover and connect to TVs on your local network.
+- On-screen remote with navigation, OK, Home, Back, and media controls.
+- Send text from the phone to the TV's active text field when supported by the TV protocol.
+- Voice input using Apple Speech framework.
+- Drivers for Android TV Remote, LG webOS, Samsung Tizen, and basic control of compatible UPnP/DLNA devices.
+
+Available commands and text input depend on the TV model, OS generation, firmware, network configuration, and the app currently open on the TV.
+
+### Download and install the beta
+
+1. Open [GitHub Releases](https://github.com/AxeR-hub/UniversalTVRemote/releases) and choose a pre-release.
+2. Download the attached IPA.
+3. Sign the IPA for your iPhone with your own Apple ID using [AltStore](https://altstore.io/) or [Sideloadly](https://sideloadly.io/). Free Apple ID signing typically needs to be refreshed about every 7 days.
+4. Connect the iPhone and TV to the same Wi-Fi network, launch the app, and allow local network access.
+5. Discover your TV and pair it. For Android TV, enter the PIN shown on the TV screen.
+
+See [BUILD_IPA.md](BUILD_IPA.md) for the detailed Windows installation guide and manual test plan. GitHub Actions IPAs are unsigned and cannot be installed directly without signing.
+
+### Build and checks
+
+The project uses SwiftUI, Swift Concurrency, and XcodeGen. Local builds require macOS, Xcode, and XcodeGen. GitHub Actions validates the Privacy Manifest, runs XCTest in the iOS Simulator, and creates an unsigned IPA. For cloud builds, you can sign up at [Codemagic](https://codemagic.io/); new accounts may receive a trial period or a limited amount of free build time. Availability and terms depend on the account and current plan.
+
+```bash
+brew install xcodegen
+xcodegen generate
+xcodebuild test -project UniversalTVRemote.xcodeproj \
+  -scheme UniversalTVRemote \
+  -destination 'platform=iOS Simulator,name=iPhone 16' \
+  CODE_SIGNING_ALLOWED=NO
+```
+
+CI and the simulator do not replace testing with a real TV. See the [manual beta test plan](BUILD_IPA.md#проверка-бета-версии).
+
+### Security and networking
+
+- The phone and TV must be reachable on the same local network. Guest Wi-Fi and client isolation can block discovery and commands.
+- Pairing and control traffic go directly between the iPhone and TV; the app does not use a project server for remote commands.
+- Device keys, trust certificates, and tokens are stored in the iPhone Keychain.
+- Avoid publishing diagnostic data that may expose device addresses or other private information.
+- Report security issues privately to the repository owner; do not post secrets in public Issues.
+
+### License
+
+No license file has been added yet. A public repository does not grant permission to freely copy, modify, or redistribute its code. A license can be added once the project owner selects one.
+
+### Project layout
+
+```text
+Sources/
+├── App/          app entry point and root view
+├── Core/         models, discovery, transport, security, and storage
+├── Drivers/      Android TV, LG webOS, Samsung Tizen, and DLNA
+└── Features/     devices, pairing, remote, text input, voice, and diagnostics
+Tests/            protocol, pairing, security, and remote unit tests
 ```
