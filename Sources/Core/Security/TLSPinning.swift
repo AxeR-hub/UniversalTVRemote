@@ -22,38 +22,31 @@ enum TLSPinning {
         let fingerprint = SHA256.hash(data: certificateData)
             .map { String(format: "%02x", $0) }.joined()
 
-        if let pinned = KeychainStore.getString(account: account) {
-            if pinned == systemTrustedMarker {
-                // The first connection had a publicly/system-trusted chain.
-                // Do not later accept a self-signed certificate as a fallback.
+        do {
+            // SecItemAdd is atomic. If another connection establishes trust
+            // first, re-read and verify its record without overwriting it.
+            for _ in 0..<2 {
+                if let pinned = try KeychainStore.trustRecord(account: account) {
+                    if pinned == systemTrustedMarker {
+                        var trustError: CFError?
+                        return SecTrustEvaluateWithError(serverTrust, &trustError)
+                    }
+                    let matches = constantTimeEqual(pinned, fingerprint)
+                    if !matches { onCertificateMismatch?() }
+                    return matches
+                }
+
                 var trustError: CFError?
                 let trusted = SecTrustEvaluateWithError(serverTrust, &trustError)
-                return trusted
+                let record = trusted ? systemTrustedMarker : fingerprint
+                if try KeychainStore.insertTrustRecord(record, account: account) {
+                    return true
+                }
             }
-            let matches = constantTimeEqual(pinned, fingerprint)
-            if !matches { onCertificateMismatch?() }
-            return matches
-        }
-
-        var trustError: CFError?
-        if SecTrustEvaluateWithError(serverTrust, &trustError) {
-            do {
-                try KeychainStore.setString(systemTrustedMarker, account: account)
-                return true
-            } catch {
-                tvLog("Unable to persist TLS trust mode: \(error.localizedDescription)", subsystem: "tls")
-                return false
-            }
-        }
-
-        do {
-            try KeychainStore.setString(fingerprint, account: account)
-            tvLog("Pinned first-use TLS certificate for \(host):\(port)", subsystem: "tls")
-            return true
         } catch {
-            tvLog("Unable to persist TLS certificate pin: \(error.localizedDescription)", subsystem: "tls")
-            return false
+            tvLog("Unable to access TLS trust record: \(error.localizedDescription)", subsystem: "tls")
         }
+        return false
     }
 
     private static func constantTimeEqual(_ lhs: String, _ rhs: String) -> Bool {
