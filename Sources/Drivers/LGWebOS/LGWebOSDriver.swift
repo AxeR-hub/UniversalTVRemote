@@ -49,10 +49,6 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
         URL(string: "wss://\(device.host):3001")
     }
 
-    private var plainControlURL: URL? {
-        URL(string: "ws://\(device.host):3000")
-    }
-
     func pair(pinProvider: @escaping () async throws -> String) async throws {
         // Clear the saved client key for an explicit re-pair so webOS presents
         // a fresh approval request instead of silently reusing the old key.
@@ -70,10 +66,10 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     }
 
     private func openRegistered() async throws -> String {
-        let candidates: [(URL, Bool)] = [
-            (secureControlURL!, true),
-            (plainControlURL!, false)
-        ]
+        guard let secureURL = secureControlURL, secureURL.host != nil else {
+            throw DriverError.connectionFailed("Некорректный адрес телевизора")
+        }
+        let candidates: [(URL, Bool)] = [(secureURL, true)]
         var lastError: Error = DriverError.connectionFailed("webOS WebSocket недоступен")
 
         for (url, secure) in candidates {
@@ -268,7 +264,10 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
             payload: [:])
         let socketPath = response["socketPath"] as? String
         guard let path = socketPath,
-              let url = URL(string: path) else {
+              let url = URL(string: path),
+              ["ws", "wss"].contains(url.scheme?.lowercased() ?? ""),
+              url.host?.lowercased() == device.host.lowercased(),
+              url.user == nil, url.password == nil else {
             tvLog("Pointer socket unavailable", subsystem: "webos")
             return
         }
