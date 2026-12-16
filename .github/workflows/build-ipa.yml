@@ -163,4 +163,3 @@ jobs:
           files: release-assets/UniversalTVRemote-1.0.0-beta.1.ipa
           prerelease: true
           fail_on_unmatched_files: true
-          skip_if_release_exists: true
