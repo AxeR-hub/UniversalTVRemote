@@ -55,15 +55,17 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
         let name = Data("TV Remote".utf8).base64EncodedString()
         var candidates: [URL] = []
         let secure = "wss://\(device.host):8002/api/v2/channels/samsung.remote.control?name=\(name)"
-        let plain = "ws://\(device.host):8001/api/v2/channels/samsung.remote.control?name=\(name)"
-        candidates = [URL(string: secure)!, URL(string: plain)!]
+        guard let secureURL = URL(string: secure), secureURL.host != nil else {
+            throw DriverError.connectionFailed("Некорректный адрес телевизора")
+        }
+        candidates = [secureURL]
         if let token = storedCredentials.pairingToken {
             candidates = candidates.map { url in
-                var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+                guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
                 components.queryItems = (components.queryItems ?? []) + [
                     URLQueryItem(name: "token", value: token)
                 ]
-                return components.url!
+                return components.url ?? url
             }
         }
 
