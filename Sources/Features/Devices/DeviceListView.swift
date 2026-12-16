@@ -29,8 +29,9 @@ struct DeviceListView: View {
                     }
                 }
                 .onDelete { indexSet in
-                    for index in indexSet {
-                        store.remove(id: store.devices[index].id)
+                    let ids = indexSet.map { store.devices[$0].id }
+                    for id in ids {
+                        store.remove(id: id)
                     }
                 }
             }
