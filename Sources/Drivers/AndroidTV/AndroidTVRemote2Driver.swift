@@ -8,6 +8,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     private var socket: TLSSocketConnection?
     private var readerTask: Task<Void, Never>?
     private var connected = false
+    private var negotiatedFeatures: Int32 = 0
     private var imeCounter: Int32 = 0
     private var imeFieldCounter: Int32 = 0
     private var imeSelectionStart: Int32 = 0
@@ -21,7 +22,14 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     let stateStream: AsyncStream<ConnectionState>
 
     var capabilities: Set<DriverCapability> {
-        [.dpad, .textInput, .voiceText, .power, .channels, .playback, .apps, .search]
+        imeStateLock.lock()
+        let features = negotiatedFeatures
+        imeStateLock.unlock()
+        var result: Set<DriverCapability> = [.dpad, .channels, .playback]
+        if features & 4 != 0 { result.formUnion([.textInput, .voiceText, .search]) }
+        if features & 32 != 0 { result.insert(.power) }
+        if features & 512 != 0 { result.insert(.apps) }
+        return result
     }
 
     init(device: TVDevice, credentials: DriverCredentials) {
@@ -143,6 +151,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         }
 
         imeStateLock.lock()
+        negotiatedFeatures = 0
         imeCounter = 0
         imeFieldCounter = 0
         imeSelectionStart = 0
@@ -175,8 +184,11 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             guard activeFeatures & 2 != 0 else {
                 throw DriverError.unsupported("Android TV не объявил поддержку команд пульта")
             }
-            guard activeFeatures & 4 != 0 else {
-                throw DriverError.unsupported("Android TV не объявил поддержку клавиатурного ввода IME")
+            imeStateLock.lock()
+            negotiatedFeatures = activeFeatures
+            imeStateLock.unlock()
+            if activeFeatures & 4 == 0 {
+                tvLog("IME unavailable; continuing with remote key support", subsystem: "androidtv2")
             }
 
             try await socket.send(AndroidTVMessages.framed(
@@ -284,6 +296,9 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 
     func sendText(_ text: String) async throws {
         guard !text.isEmpty else { return }
+        guard capabilities.contains(.textInput) else {
+            throw DriverError.unsupported("Телевизор не поддерживает клавиатурный ввод IME")
+        }
         imeStateLock.lock()
         let fieldCounter = imeFieldCounter
         let textCounter = imeCounter
