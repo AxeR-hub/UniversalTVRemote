@@ -221,6 +221,8 @@ enum AndroidTVMessages {
         return Data(Protobuf.message(field: AndroidTVRemoteField.remoteImeBatchEdit, batch))
     }
 
+    static let systemSettingsIntent = "intent:#Intent;action=android.settings.SETTINGS;end"
+
     static func remoteAppLinkLaunchRequest(appLink: String) -> Data {
         Data(Protobuf.message(
             field: AndroidTVRemoteField.remoteAppLinkLaunchRequest,
@@ -284,6 +286,7 @@ enum AndroidTVMessages {
         var errorCode: Int32?
         var imeCounter: Int32?
         var imeFieldCounter: Int32?
+        var hasIMEField = false
         var selectionStart: Int32?
         var selectionEnd: Int32?
     }
@@ -334,6 +337,7 @@ enum AndroidTVMessages {
                     // RemoteTextFieldStatus.counter_field is the focused field id.
                     guard subWire == .lengthDelimited,
                           let nested = subReader.readLengthDelimited() else { return false }
+                    result.hasIMEField = true
                     var nestedReader = Protobuf.Reader(nested)
                     while !nestedReader.isAtEnd {
                         guard let (nestedField, nestedWire) = nestedReader.readTag() else { return false }
@@ -356,6 +360,7 @@ enum AndroidTVMessages {
                     // Show requests carry the text field status, not app info.
                     guard subWire == .lengthDelimited,
                           let nested = subReader.readLengthDelimited() else { return false }
+                    result.hasIMEField = true
                     var nestedReader = Protobuf.Reader(nested)
                     while !nestedReader.isAtEnd {
                         guard let (nestedField, nestedWire) = nestedReader.readTag() else { return false }
@@ -383,4 +388,36 @@ enum AndroidTVMessages {
         return ok ? result : nil
     }
 
+}
+
+
+struct AndroidTVIMEState {
+    private var focusedCounter: Int32?
+    private var focusedFieldCounter: Int32?
+    private var batchCounter: Int32 = 0
+    private var batchFieldCounter: Int32?
+    private var focusLost = false
+
+    var counter: Int32 { focusedCounter ?? batchCounter }
+    var fieldCounter: Int32 { focusedFieldCounter ?? batchFieldCounter ?? 0 }
+    var hasField: Bool { !focusLost && (focusedFieldCounter != nil || batchFieldCounter != nil) }
+
+    mutating func update(from message: AndroidTVMessages.RemoteMessage) {
+        switch message.payloadField {
+        case AndroidTVRemoteField.remoteImeKeyInject:
+            focusedCounter = message.imeCounter.flatMap { $0 == 0 ? nil : $0 }
+            focusedFieldCounter = message.hasIMEField ? message.imeFieldCounter ?? 0 : nil
+            batchCounter = 0
+            batchFieldCounter = nil
+            focusLost = !message.hasIMEField
+        case AndroidTVRemoteField.remoteImeShowRequest where message.hasIMEField:
+            focusedFieldCounter = message.imeFieldCounter ?? 0
+            focusLost = false
+        case AndroidTVRemoteField.remoteImeBatchEdit:
+            if let counter = message.imeCounter { batchCounter = counter }
+            if let field = message.imeFieldCounter { batchFieldCounter = field }
+        default:
+            break
+        }
+    }
 }

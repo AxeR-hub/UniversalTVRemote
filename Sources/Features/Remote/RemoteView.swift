@@ -56,7 +56,7 @@ struct RemoteView: View {
         }
         .sheet(isPresented: $showVoice) {
             VoiceSheet { query in
-                model.submitText(query, pressEnter: true)
+                model.submitText(query, pressEnter: false)
             }
             .presentationDetents([.medium])
         }

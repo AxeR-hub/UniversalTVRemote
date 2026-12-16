@@ -72,7 +72,7 @@ struct KeyboardSheet: View {
             TextField("Текст…", text: $text)
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal)
-                .onSubmit { send(pressEnter: true) }
+                .onSubmit { send(pressEnter: false) }
 
             Text("Введите текст и отправьте его на телевизор. Можно исправить текст до отправки.")
                 .font(.footnote)
