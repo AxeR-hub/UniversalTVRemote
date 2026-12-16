@@ -1,4 +1,5 @@
 import XCTest
+import Security
 @testable import UniversalTVRemote
 
 final class TLSTrustResetTests: XCTestCase {
@@ -24,6 +25,37 @@ final class TLSTrustResetTests: XCTestCase {
         XCTAssertNil(KeychainStore.getString(account: tizenPin))
         XCTAssertEqual(KeychainStore.getString(account: webOSPin), "keep-webos-certificate")
         XCTAssertEqual(KeychainStore.getString(account: credentials), "keep-pairing-token")
+    }
+
+    func testTrustIsStoredOnlyAfterPairingAndAppliesToControlPort() throws {
+        let host = "test-\(UUID().uuidString.lowercased()).local"
+        let account = "tls.pin.\(host).6467"
+        let keyTag = "test.pairing.\(UUID().uuidString)"
+        let (_, data) = try SelfSignedCertificate.createIdentity(commonName: host, keyTag: keyTag)
+        defer {
+            KeychainStore.remove(account: account)
+            KeychainStore.removeCertificate(data: data)
+            KeychainStore.deletePrivateKey(tag: keyTag)
+        }
+        let certificate = try XCTUnwrap(SecCertificateCreateWithData(nil, data as CFData))
+        var result: SecTrust?
+        XCTAssertEqual(SecTrustCreateWithCertificates(
+            certificate, SecPolicyCreateSSL(true, host as CFString), &result
+        ), errSecSuccess)
+        let trust = try XCTUnwrap(result)
+
+        let abandonedPairing = TLSPinning(allowsPairing: true)
+        XCTAssertTrue(abandonedPairing.verify(serverTrust: trust, host: host, port: 6467))
+        XCTAssertNil(try KeychainStore.trustRecord(account: account))
+
+        let control = TLSPinning(previouslyPairedPort: 6467)
+        XCTAssertFalse(control.verify(serverTrust: trust, host: host, port: 6466))
+        let acceptedPairing = TLSPinning(allowsPairing: true)
+        XCTAssertTrue(acceptedPairing.verify(serverTrust: trust, host: host, port: 6467))
+        try acceptedPairing.confirmPairing()
+        XCTAssertNotNil(try KeychainStore.trustRecord(account: account))
+        XCTAssertTrue(control.verify(serverTrust: trust, host: host, port: 6466))
+        XCTAssertThrowsError(try TLSPinning.commit(record: "different", account: account))
     }
 
     func testFirstUseTrustCannotOverwriteExistingRecord() throws {

@@ -17,24 +17,25 @@ final class SSDPScanner: @unchecked Sendable {
         let connection = NWConnection(host: NWEndpoint.Host(multicastAddress),
                                       port: NWEndpoint.Port(rawValue: multicastPort)!,
                                       using: .udp)
-        var receivedContinuation: AsyncStream<SSDPHit>.Continuation?
+        let (stream, receivedContinuation) = AsyncStream<SSDPHit>.makeStream(bufferingPolicy: .bufferingOldest(16))
 
-        let stream = AsyncStream<SSDPHit> { continuation in
-            receivedContinuation = continuation
-        }
         await Self.waitReady(connection)
 
         let receiveLoop = Task {
-            while true {
+            var seen = Set<URL>()
+            while seen.count < 16 && !Task.isCancelled {
                 let data = await receiveOne(connection)
                 guard let data, !data.isEmpty else { break }
                 guard let text = String(data: data, encoding: .utf8),
                       text.contains("200 OK") else { continue }
-                if let hit = Self.parseResponse(text) {
-                    receivedContinuation?.yield(hit)
-                    tvLog("SSDP hit \(hit.serviceType) \(hit.location)", subsystem: "discovery")
+                if let hit = Self.parseResponse(text), let url = LocalTVHTTP.url(hit.location),
+                   let host = url.host, SubnetProbe.isLocalIPv4Host(host),
+                   seen.insert(url).inserted {
+                    receivedContinuation.yield(hit)
+                    tvLog("SSDP hit at \(host)", subsystem: "discovery")
                 }
             }
+            receivedContinuation.finish()
         }
 
         let search = Self.mSearchRequest()
@@ -45,7 +46,7 @@ final class SSDPScanner: @unchecked Sendable {
 
         let deadlineTask = Task {
             try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-            receivedContinuation?.finish()
+            receivedContinuation.finish()
         }
         var result: [SSDPHit] = []
         for await hit in stream {
@@ -53,7 +54,7 @@ final class SSDPScanner: @unchecked Sendable {
         }
         deadlineTask.cancel()
         receiveLoop.cancel()
-        receivedContinuation?.finish()
+        receivedContinuation.finish()
         connection.cancel()
         return result
     }

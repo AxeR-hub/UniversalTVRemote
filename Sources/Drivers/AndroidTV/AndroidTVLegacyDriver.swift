@@ -74,7 +74,8 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
         }
 
         emit(.connecting)
-        let socket = TLSSocketConnection(host: device.host, port: 6467, identity: identity)
+        let pinning = TLSPinning(allowsPairing: true)
+        let socket = TLSSocketConnection(host: device.host, port: 6467, identity: identity, pinning: pinning)
         let reader = LegacyV1FrameReader(makeJSONFrameStream(socket: socket))
         socket.start()
 
@@ -100,6 +101,7 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
             )
             try await socket.send(AndroidTVLegacyMessages.secret(secret))
             _ = try await receiveJSON(reader, expectedType: 41, step: "SecretAck")
+            try pinning.confirmPairing()
         } catch {
             socket.close()
             emit(.disconnected)
@@ -111,6 +113,11 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
     }
 
     func connect() async throws {
+        guard TLSPinning.hasRecord(host: device.host, port: 6467) ||
+              TLSPinning.hasRecord(host: device.host, port: 6466) else {
+            emit(.pairingRequired)
+            throw DriverError.pairingFailed("Выполните сопряжение, чтобы подтвердить сертификат ТВ")
+        }
         guard let certID = storedCredentials.certificateID,
               KeychainStore.loadPrivateKey(tag: "key.\(certID)") != nil,
               let certificateData = KeychainStore.getData(account: "cert.\(certID)"),
@@ -121,7 +128,8 @@ final class AndroidTVLegacyDriver: TVDeviceDriver, PairingDriver, @unchecked Sen
         }
 
         emit(.connecting)
-        let socket = TLSSocketConnection(host: device.host, port: 6466, identity: identity)
+        let socket = TLSSocketConnection(host: device.host, port: 6466, identity: identity,
+                                         pinning: TLSPinning(previouslyPairedPort: 6467))
         let reader = LegacyV1FrameReader(makeCommandFrameStream(socket: socket) { [weak self] message in
             guard let self else { return }
             if self.connected {

@@ -100,6 +100,38 @@ final class SubnetProbe: @unchecked Sendable {
     /// Networks larger than /22 are sampled around the device address to avoid a
     /// potentially tens-of-thousands-host scan on mobile networks.
     static func localIPv4Hosts() -> [String]? {
+        guard let (ip, mask) = localIPv4Network() else { return nil }
+        let network = ip & mask
+        let broadcast = network | ~mask
+        let firstHost = network &+ 1
+        let lastHost = broadcast &- 1
+        guard firstHost <= lastHost else { return nil }
+
+        let maximumHosts: UInt32 = 1022
+        let count = lastHost - firstHost + 1
+        let scanFirst: UInt32
+        let scanLast: UInt32
+        if count > maximumHosts {
+            let half = maximumHosts / 2
+            scanFirst = max(firstHost, ip > half ? ip - half : firstHost)
+            scanLast = min(lastHost, scanFirst + maximumHosts - 1)
+        } else {
+            scanFirst = firstHost
+            scanLast = lastHost
+        }
+
+        return (scanFirst...scanLast).map { ipv4String($0) }
+    }
+
+    static func isLocalIPv4Host(_ host: String) -> Bool {
+        guard let address = IPv4Address(host), let (ip, mask) = localIPv4Network() else { return false }
+        let candidate = address.rawValue.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        let network = ip & mask
+        return candidate & mask == network && candidate != ip
+            && candidate != network && candidate != (network | ~mask)
+    }
+
+    private static func localIPv4Network() -> (UInt32, UInt32)? {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
         defer { freeifaddrs(ifaddr) }
@@ -129,26 +161,7 @@ final class SubnetProbe: @unchecked Sendable {
             let expectedMask: UInt32 = prefixLength == 0 ? 0 : (UInt32.max << (32 - prefixLength))
             guard mask == expectedMask, prefixLength <= 30 else { continue }
 
-            let network = ip & mask
-            let broadcast = network | ~mask
-            let firstHost = network &+ 1
-            let lastHost = broadcast &- 1
-            guard firstHost <= lastHost else { continue }
-
-            let maximumHosts: UInt32 = 1022
-            let count = lastHost - firstHost + 1
-            let scanFirst: UInt32
-            let scanLast: UInt32
-            if count > maximumHosts {
-                let half = maximumHosts / 2
-                scanFirst = max(firstHost, ip > half ? ip - half : firstHost)
-                scanLast = min(lastHost, scanFirst + maximumHosts - 1)
-            } else {
-                scanFirst = firstHost
-                scanLast = lastHost
-            }
-
-            return (scanFirst...scanLast).map { ipv4String($0) }
+            return (ip, mask)
         }
         return nil
     }
