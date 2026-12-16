@@ -32,7 +32,7 @@ enum AndroidTVKeyCode {
     static let mute: Int32 = 164
     static let enter: Int32 = 66
     static let settings: Int32 = 176
-    static let tvMediaContextMenu: Int32 = 257
+    static let notification: Int32 = 83
 
     static func code(for key: RemoteKey) -> Int32 {
         switch key {
@@ -282,6 +282,8 @@ enum AndroidTVMessages {
     struct RemoteMessage {
         var payloadField = 0
         var featureMask: Int32?
+        var deviceModel: String?
+        var deviceVendor: String?
         var pingValue: Int32?
         var started: Bool?
         var errorCode: Int32?
@@ -306,6 +308,21 @@ enum AndroidTVMessages {
                 case (AndroidTVRemoteField.remoteConfigure, 1):
                     guard subWire == .varint, let value = subReader.readVarint() else { return false }
                     result.featureMask = Int32(truncatingIfNeeded: value)
+                case (AndroidTVRemoteField.remoteConfigure, 2):
+                    guard subWire == .lengthDelimited, let info = subReader.readLengthDelimited() else { return false }
+                    var deviceInfo = Protobuf.Reader(info)
+                    guard deviceInfo.forEachField({ reader, infoField, wire in
+                        switch infoField {
+                        case 1, 2:
+                            guard wire == .lengthDelimited, let bytes = reader.readLengthDelimited() else { return false }
+                            let value = String(bytes: bytes, encoding: .utf8)
+                            if infoField == 1 { result.deviceModel = value }
+                            else { result.deviceVendor = value }
+                            return true
+                        default:
+                            return reader.skip(wire: wire)
+                        }
+                    }) else { return false }
                 case (AndroidTVRemoteField.remotePingRequest, 1):
                     guard subWire == .varint, let value = subReader.readVarint() else { return false }
                     result.pingValue = Int32(truncatingIfNeeded: value)

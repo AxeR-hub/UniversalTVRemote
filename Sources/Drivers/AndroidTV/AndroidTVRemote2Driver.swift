@@ -9,6 +9,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     private var readerTask: Task<Void, Never>?
     private var connected = false
     private var negotiatedFeatures: Int32 = 0
+    private var usesTCLSettingsKey = false
     private var imeState = AndroidTVIMEState()
     private var fieldText: String?
     private var imeSelectionStart: Int32 = 0
@@ -186,6 +187,9 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             }
             imeStateLock.lock()
             negotiatedFeatures = activeFeatures
+            let identity = [configure.deviceModel, configure.deviceVendor, device.brand, device.model]
+                .compactMap { $0 }.joined(separator: " ").lowercased()
+            usesTCLSettingsKey = ["uniontv", "thomson", "tcl", "v8-r41kt01"].contains { identity.contains($0) }
             imeStateLock.unlock()
             if activeFeatures & 4 == 0 {
                 tvLog("IME unavailable; continuing with remote key support", subsystem: "androidtv2")
@@ -398,8 +402,19 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func openSettings() async throws {
-        tvLog("Opening TV media context menu (KEYCODE_TV_MEDIA_CONTEXT_MENU)", subsystem: "androidtv2")
-        try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.tvMediaContextMenu))
+        imeStateLock.lock()
+        let isTCL = usesTCLSettingsKey
+        imeStateLock.unlock()
+        if isTCL {
+            try await openTCLSettings()
+        } else {
+            try await openQuickSettings()
+        }
+    }
+
+    func openTCLSettings() async throws {
+        tvLog("Opening Thomson/TCL settings with KEYCODE_NOTIFICATION", subsystem: "androidtv2")
+        try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.notification))
     }
 
     func openQuickSettings() async throws {

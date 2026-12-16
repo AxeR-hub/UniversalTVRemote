@@ -80,6 +80,19 @@ final class AndroidTVMessagesTests: XCTestCase {
         )
     }
 
+    func testConfigureParsesTVModelAndVendor() throws {
+        let details = Protobuf.string(field: 1, "UnionTV")
+            + Protobuf.string(field: 2, "TCL")
+            + Protobuf.int32(field: 3, 1)
+        let configure = Protobuf.int32(field: 1, 7) + Protobuf.message(field: 2, details)
+        let message = try XCTUnwrap(AndroidTVMessages.parseRemote(Protobuf.message(
+            field: AndroidTVRemoteField.remoteConfigure, configure
+        )))
+        XCTAssertEqual(message.featureMask, 7)
+        XCTAssertEqual(message.deviceModel, "UnionTV")
+        XCTAssertEqual(message.deviceVendor, "TCL")
+    }
+
     func testSourceUsesInputPickerKey() {
         XCTAssertEqual(AndroidTVKeyCode.code(for: .source), 178)
     }

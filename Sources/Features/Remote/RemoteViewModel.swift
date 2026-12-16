@@ -296,6 +296,12 @@ final class RemoteViewModel: ObservableObject {
         runRemoteAction("Настройки") { try await $0.openSettings() }
     }
 
+    func openTCLSettings() {
+        runRemoteAction("Настройки Thomson / TCL") {
+            try await ($0 as? AndroidTVRemote2Driver)?.openTCLSettings()
+        }
+    }
+
     private func runRemoteAction(_ title: String, operation: @escaping (TVDeviceDriver) async throws -> Void) {
         guard let driver else { return }
         Task {
