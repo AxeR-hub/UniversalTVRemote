@@ -8,6 +8,7 @@ struct RemoteView: View {
     @State private var showTLSResetConfirmation = false
     @State private var searchText = ""
     @State private var liveTextStatus: String?
+    @State private var searchSyncActive = false
     @FocusState private var searchFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -39,16 +40,10 @@ struct RemoteView: View {
             .padding(.top, 8)
             .padding(.bottom, 14)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .preferredColorScheme(.dark)
         .toolbar(.hidden, for: .navigationBar)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Готово") {
-                    searchFocused = false
-                }
-            }
-        }
         .sheet(isPresented: $showKeyboard) {
             KeyboardSheet { text, enter in
                 model.submitText(text, pressEnter: enter)
@@ -178,20 +173,30 @@ struct RemoteView: View {
                     if model.device.kind != .androidTV2 {
                         model.voiceSearch(searchText)
                         searchText = ""
-                        searchFocused = false
                     }
+                    searchFocused = false
+                }
+                .overlay {
+                    Button {
+                        searchFocused.toggle()
+                    } label: {
+                        Color.clear.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(searchFocused ? "Скрыть клавиатуру" : "Открыть клавиатуру")
                 }
 
-            if !searchText.isEmpty && (searchFocused || model.device.kind != .androidTV2) {
-                Button {
-                    searchFocused = model.device.kind == .androidTV2
-                    searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.white.opacity(0.4))
-                }
-                .buttonStyle(.plain)
+            Button {
+                searchText = ""
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.white.opacity(0.4))
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Очистить поле")
+            .opacity(searchText.isEmpty ? 0 : 1)
+            .disabled(searchText.isEmpty || (model.device.kind == .androidTV2 && !searchFocused))
+            .accessibilityHidden(searchText.isEmpty)
         }
         .padding(.leading, 8)
         .padding(.trailing, 14)
@@ -201,7 +206,20 @@ struct RemoteView: View {
         )
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         .task(id: searchFocused) {
-            if searchFocused, let driver = model.driver as? AndroidTVRemote2Driver {
+            if searchFocused {
+                searchSyncActive = true
+            } else if searchSyncActive {
+                // Let the current debounced edit finish as the keyboard closes.
+                do {
+                    try await Task.sleep(nanoseconds: 1_200_000_000)
+                    searchSyncActive = false
+                } catch {
+                    return
+                }
+            }
+        }
+        .task(id: searchSyncActive) {
+            if searchSyncActive, let driver = model.driver as? AndroidTVRemote2Driver {
                 await synchronizeSearchText(with: driver)
             } else {
                 liveTextStatus = nil
