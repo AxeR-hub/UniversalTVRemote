@@ -49,10 +49,18 @@ struct RemoteView: View {
             }
         }
         .sheet(isPresented: $showKeyboard) {
-            KeyboardSheet { text, enter in
-                model.submitText(text, pressEnter: enter)
+            Group {
+                if let driver = model.driver as? AndroidTVRemote2Driver {
+                    AndroidLiveKeyboard(driver: driver) { text, enter in
+                        model.submitText(text, pressEnter: enter)
+                    }
+                } else {
+                    KeyboardSheet { text, enter in
+                        model.submitText(text, pressEnter: enter)
+                    }
+                }
             }
-            .presentationDetents([.medium])
+            .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showVoice) {
             VoiceSheet { query in

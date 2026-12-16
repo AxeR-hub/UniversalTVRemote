@@ -25,7 +25,9 @@ enum AndroidTVKeyCode {
     static let menu: Int32 = 82
     static let channelUp: Int32 = 166
     static let channelDown: Int32 = 167
-    static let tvInput: Int32 = 170
+    static let tvInput: Int32 = 178
+    static let delete: Int32 = 67
+    static let moveEnd: Int32 = 123
     static let info: Int32 = 165
     static let mute: Int32 = 164
     static let enter: Int32 = 66
@@ -221,8 +223,6 @@ enum AndroidTVMessages {
         return Data(Protobuf.message(field: AndroidTVRemoteField.remoteImeBatchEdit, batch))
     }
 
-    static let systemSettingsIntent = "intent:#Intent;action=android.settings.SETTINGS;end"
-
     static func remoteAppLinkLaunchRequest(appLink: String) -> Data {
         Data(Protobuf.message(
             field: AndroidTVRemoteField.remoteAppLinkLaunchRequest,
@@ -287,6 +287,7 @@ enum AndroidTVMessages {
         var imeCounter: Int32?
         var imeFieldCounter: Int32?
         var hasIMEField = false
+        var fieldText: String?
         var selectionStart: Int32?
         var selectionEnd: Int32?
     }
@@ -341,7 +342,10 @@ enum AndroidTVMessages {
                     var nestedReader = Protobuf.Reader(nested)
                     while !nestedReader.isAtEnd {
                         guard let (nestedField, nestedWire) = nestedReader.readTag() else { return false }
-                        if nestedWire == .varint, let value = nestedReader.readVarint() {
+                        if nestedField == 2, nestedWire == .lengthDelimited,
+                           let value = nestedReader.readLengthDelimited() {
+                            result.fieldText = String(bytes: value, encoding: .utf8)
+                        } else if nestedWire == .varint, let value = nestedReader.readVarint() {
                             switch nestedField {
                             case 1:
                                 result.imeFieldCounter = Int32(truncatingIfNeeded: value)
@@ -364,7 +368,10 @@ enum AndroidTVMessages {
                     var nestedReader = Protobuf.Reader(nested)
                     while !nestedReader.isAtEnd {
                         guard let (nestedField, nestedWire) = nestedReader.readTag() else { return false }
-                        if nestedWire == .varint, let value = nestedReader.readVarint() {
+                        if nestedField == 2, nestedWire == .lengthDelimited,
+                           let value = nestedReader.readLengthDelimited() {
+                            result.fieldText = String(bytes: value, encoding: .utf8)
+                        } else if nestedWire == .varint, let value = nestedReader.readVarint() {
                             switch nestedField {
                             case 1:
                                 result.imeFieldCounter = Int32(truncatingIfNeeded: value)

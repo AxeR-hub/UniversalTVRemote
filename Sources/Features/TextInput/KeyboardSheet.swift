@@ -107,6 +107,79 @@ struct KeyboardSheet: View {
     }
 }
 
+struct AndroidLiveKeyboard: View {
+    let driver: AndroidTVRemote2Driver
+    let onSubmit: (String, Bool) -> Void
+
+    @State private var live = false
+    @State private var text = ""
+    @State private var message: String?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Toggle("Синхронизировать с ТВ", isOn: $live)
+            if live {
+                TextField("Текст на телевизоре", text: $text)
+                    .textFieldStyle(.roundedBorder)
+                Button("Очистить поле на ТВ") { text = "" }
+                    .disabled(text.isEmpty)
+            } else {
+                KeyboardSheet(onSubmit: onSubmit)
+            }
+            if let message {
+                Text(message).font(.footnote)
+            }
+        }
+        .padding()
+        .task(id: live) {
+            if live { await synchronize() }
+        }
+    }
+
+    @MainActor
+    private func synchronize() async {
+        message = nil
+        guard let initial = driver.activeTextField else {
+            message = "Сначала откройте поле ввода на ТВ. Если приложение использует собственную клавиатуру, вводите с неё кнопками пульта."
+            live = false
+            return
+        }
+        var observed = initial
+        text = initial.text
+        do {
+            while !Task.isCancelled {
+                try await Task.sleep(nanoseconds: 250_000_000)
+                guard let current = driver.activeTextField, current.field == observed.field else {
+                    message = "Поле на ТВ закрылось или изменилось."
+                    break
+                }
+                if current != observed {
+                    if text == observed.text { text = current.text }
+                    observed = current
+                }
+                let target = text
+                guard target != observed.text else { continue }
+                try await driver.updateTextField(observed.field, from: observed.text, to: target)
+                for _ in 0..<8 {
+                    try await Task.sleep(nanoseconds: 150_000_000)
+                    if driver.activeTextField?.text == target { break }
+                }
+                guard let confirmed = driver.activeTextField,
+                      confirmed.field == observed.field, confirmed.text == target else {
+                    message = "ТВ не подтвердил текст. Для этого поля используйте обычную отправку или клавиатуру на ТВ."
+                    break
+                }
+                observed = confirmed
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            message = error.localizedDescription
+        }
+        live = false
+    }
+}
+
 struct VoiceSheet: View {
     var onFinal: (String) -> Void
     @StateObject private var recognizer = SpeechRecognizer()
