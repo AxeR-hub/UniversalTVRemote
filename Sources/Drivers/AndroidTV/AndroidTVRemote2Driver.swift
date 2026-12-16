@@ -302,7 +302,12 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func press(_ key: RemoteKey) async throws {
-        try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.code(for: key)))
+        let code = AndroidTVKeyCode.code(for: key)
+        if key == .source {
+            try await sendFramed(AndroidTVMessages.framedKeyPress(keyCode: code))
+        } else {
+            try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: code))
+        }
     }
 
     func release(_ key: RemoteKey) async throws {
@@ -421,8 +426,8 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func openTCLSettings() async throws {
-        tvLog("Opening Thomson/TCL settings with KEYCODE_NOTIFICATION", subsystem: "androidtv2")
-        try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.notification))
+        tvLog("Opening Thomson/TCL settings with the remote gear key (4077)", subsystem: "androidtv2")
+        try await sendFramed(AndroidTVMessages.framedKeyPress(keyCode: AndroidTVKeyCode.tclSettings))
     }
 
     func openQuickSettings() async throws {
@@ -430,12 +435,16 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     private func sendRaw(_ data: Data) async throws {
+        try await sendFramed(AndroidTVMessages.framed(data))
+    }
+
+    private func sendFramed(_ data: Data) async throws {
         guard connected, let socket else {
             tvLog("Command rejected: connected=\(connected), socketPresent=\(self.socket != nil)", subsystem: "androidtv2")
             throw DriverError.connectionFailed("Нет соединения")
         }
         do {
-            try await socket.send(AndroidTVMessages.framed(data))
+            try await socket.send(data)
         } catch {
             tvLog("Command send failed: \(error.localizedDescription)", subsystem: "androidtv2")
             connected = false

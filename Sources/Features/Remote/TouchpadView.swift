@@ -19,6 +19,7 @@ struct TouchpadView: View {
     let showsPointer: Bool
     var onMove: (Float, Float) -> Void
     var onClick: () -> Void
+    var onCenter: () -> Void
     var onSwipe: (RemoteKey) -> Void
     var onScroll: (Float, Float) -> Void
     var onBack: () -> Void
@@ -31,6 +32,7 @@ struct TouchpadView: View {
     @State private var isTwoFinger = false
     @State private var didLongPress = false
     @State private var isTouching = false
+    @State private var padSize: CGSize = .zero
 
     private let dpadStep: CGFloat = 30
     private let tapMaxDistance: CGFloat = 12
@@ -57,6 +59,8 @@ struct TouchpadView: View {
                 }
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { padSize = $0 }
+        .accessibilityAction(named: Text("OK"), onCenter)
     }
 
     private var disc: some View {
@@ -177,7 +181,10 @@ struct TouchpadView: View {
             }
             return
         }
-        onClick()
+        let centerDistance = hypot(value.startLocation.x - padSize.width / 2,
+                                   value.startLocation.y - padSize.height / 2)
+        if centerDistance <= 32 { onCenter() }
+        else { onClick() }
     }
 
     private func dominantKey(translation: CGSize) -> RemoteKey {

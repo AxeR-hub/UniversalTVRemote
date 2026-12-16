@@ -32,7 +32,7 @@ enum AndroidTVKeyCode {
     static let mute: Int32 = 164
     static let enter: Int32 = 66
     static let settings: Int32 = 176
-    static let notification: Int32 = 83
+    static let tclSettings: Int32 = 4077
 
     static func code(for key: RemoteKey) -> Int32 {
         switch key {
@@ -202,6 +202,11 @@ enum AndroidTVMessages {
         let payload = Protobuf.int32(field: 1, keyCode)
             + Protobuf.int32(field: 2, direction)
         return Data(Protobuf.message(field: AndroidTVRemoteField.remoteKeyInject, payload))
+    }
+
+    static func framedKeyPress(keyCode: Int32) -> Data {
+        framed(remoteKeyInject(keyCode: keyCode, direction: AndroidTVRemoteDirection.startLong))
+            + framed(remoteKeyInject(keyCode: keyCode, direction: AndroidTVRemoteDirection.endLong))
     }
 
     static func remoteImeBatchEdit(

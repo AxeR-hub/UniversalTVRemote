@@ -93,6 +93,16 @@ final class AndroidTVMessagesTests: XCTestCase {
         XCTAssertEqual(message.deviceVendor, "TCL")
     }
 
+    func testNativeMenuKeySendsDownAndUpInOrder() {
+        for (key, code) in [(AndroidTVKeyCode.tclSettings, Int32(4077)), (AndroidTVKeyCode.tvInput, 178)] {
+            let expected = [Int32(1), 2].reduce(into: Data()) { result, direction in
+                let payload = Protobuf.int32(field: 1, code) + Protobuf.int32(field: 2, direction)
+                result.append(AndroidTVMessages.framed(Data(Protobuf.message(field: 10, payload))))
+            }
+            XCTAssertEqual(AndroidTVMessages.framedKeyPress(keyCode: key), expected)
+        }
+    }
+
     func testSourceUsesInputPickerKey() {
         XCTAssertEqual(AndroidTVKeyCode.code(for: .source), 178)
     }
