@@ -10,6 +10,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     private var connected = false
     private var negotiatedFeatures: Int32 = 0
     private var imeState = AndroidTVIMEState()
+    private var fieldText: String?
     private var imeSelectionStart: Int32 = 0
     private var imeSelectionEnd: Int32 = 0
     private let imeStateLock = NSLock()
@@ -152,6 +153,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         imeStateLock.lock()
         negotiatedFeatures = 0
         imeState = AndroidTVIMEState()
+        fieldText = nil
         imeSelectionStart = 0
         imeSelectionEnd = 0
         imeStateLock.unlock()
@@ -223,6 +225,10 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         guard let message = AndroidTVMessages.parseRemote(bytes) else { return }
         imeStateLock.lock()
         imeState.update(from: message)
+        if message.payloadField == AndroidTVRemoteField.remoteImeKeyInject ||
+            message.payloadField == AndroidTVRemoteField.remoteImeShowRequest {
+            fieldText = message.hasIMEField ? message.fieldText ?? "" : nil
+        }
         if let start = message.selectionStart { imeSelectionStart = start }
         if let end = message.selectionEnd { imeSelectionEnd = end }
         let currentFieldCounter = imeState.fieldCounter
@@ -319,6 +325,34 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
         // from its IME status notifications; do not guess/increment them locally.
     }
 
+    struct TextFieldSnapshot: Equatable {
+        let field: Int32
+        let text: String
+    }
+
+    var activeTextField: TextFieldSnapshot? {
+        imeStateLock.lock()
+        defer { imeStateLock.unlock() }
+        guard imeState.hasField, let fieldText else { return nil }
+        return TextFieldSnapshot(field: imeState.fieldCounter, text: fieldText)
+    }
+
+    func updateTextField(_ field: Int32, from previous: String, to text: String) async throws {
+        guard activeTextField?.field == field else {
+            throw DriverError.unsupported("активное поле на телевизоре изменилось")
+        }
+        let common = zip(previous, text).prefix { $0.0 == $0.1 }.count
+        try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.moveEnd))
+        for _ in previous.dropFirst(common) {
+            try Task.checkCancellation()
+            guard activeTextField?.field == field else { return }
+            try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.delete))
+        }
+        try Task.checkCancellation()
+        guard activeTextField?.field == field else { return }
+        try await sendText(String(text.dropFirst(common)))
+    }
+
     func pressEnter() async throws {
         try await sendRaw(AndroidTVMessages.remoteKeyInject(keyCode: AndroidTVKeyCode.enter))
     }
@@ -362,13 +396,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     }
 
     func openSettings() async throws {
-        guard capabilities.contains(.apps) else {
-            try await openQuickSettings()
-            return
-        }
-        try await sendRaw(AndroidTVMessages.remoteAppLinkLaunchRequest(
-            appLink: AndroidTVMessages.systemSettingsIntent
-        ))
+        try await press(.menu)
     }
 
     func openQuickSettings() async throws {

@@ -80,10 +80,8 @@ final class AndroidTVMessagesTests: XCTestCase {
         )
     }
 
-    func testSystemSettingsUsesAndroidSettingsIntent() throws {
-        let url = try XCTUnwrap(URL(string: AndroidTVMessages.systemSettingsIntent))
-        XCTAssertEqual(url.scheme, "intent")
-        XCTAssertEqual(url.fragment, "Intent;action=android.settings.SETTINGS;end")
+    func testSourceUsesInputPickerKey() {
+        XCTAssertEqual(AndroidTVKeyCode.code(for: .source), 178)
     }
 
     func testFocusedIMECountersSurviveAnOlderBatchUpdate() throws {
@@ -145,6 +143,7 @@ final class AndroidTVMessagesTests: XCTestCase {
         let parsed = try! XCTUnwrap(AndroidTVMessages.parseRemote(message))
         XCTAssertEqual(parsed.imeCounter, 23)
         XCTAssertEqual(parsed.imeFieldCounter, 17)
+        XCTAssertEqual(parsed.fieldText, "abc")
         XCTAssertEqual(parsed.selectionStart, 2)
         XCTAssertEqual(parsed.selectionEnd, 3)
     }
