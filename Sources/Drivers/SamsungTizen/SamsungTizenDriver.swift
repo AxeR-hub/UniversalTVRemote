@@ -72,7 +72,8 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
         var lastError: Error = DriverError.connectionFailed("Samsung WebSocket недоступен")
         for url in candidates {
             do {
-                let opened = try await WebSocketChannel.connect(url: url, acceptSelfSigned: true)
+                let pinning = TLSPinning(allowsPairing: storedCredentials.pairingToken == nil)
+                let opened = try await WebSocketChannel.connect(url: url, pinning: pinning)
                 self.channel = opened
                 var eventIterator = opened.events.makeAsyncIterator()
                 let handshakeTimeout = Task {
@@ -92,6 +93,12 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
                               object["event"] as? String == "ms.channel.connect",
                               let payload = object["data"] as? [String: Any] else { continue }
                         let token = payload["token"] as? String
+                        if storedCredentials.pairingToken == nil {
+                            guard let token, !token.isEmpty else {
+                                throw DriverError.pairingFailed("Samsung не подтвердил сопряжение токеном")
+                            }
+                            try pinning.confirmPairing()
+                        }
                         if let token, token != storedCredentials.pairingToken {
                             storedCredentials.pairingToken = token
                             await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
@@ -133,7 +140,7 @@ final class SamsungTizenDriver: TVDeviceDriver, PairingDriver, @unchecked Sendab
 
     func connect() async throws {
         if connected, channel != nil { return }
-        guard storedCredentials.pairingToken != nil else {
+        guard storedCredentials.pairingToken != nil, TLSPinning.hasRecord(host: device.host, port: 8002) else {
             emit(.pairingRequired)
             throw DriverError.pairingFailed("Требуется разрешение на экране Samsung TV")
         }

@@ -41,19 +41,19 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
         let descriptionURL = credentials.extra["descriptionURL"]
             ?? device.descriptionURL
             ?? "http://\(device.host):\(device.port)/description.xml"
-        guard let url = URL(string: descriptionURL) else {
+        guard let url = LocalTVHTTP.url(descriptionURL, host: device.host) else {
             throw DriverError.connectionFailed("Некорректный URL описания устройства")
         }
         var descriptionRequest = URLRequest(url: url)
         descriptionRequest.timeoutInterval = 10
-        let (data, response) = try await URLSession.shared.data(for: descriptionRequest)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+        let (data, http) = try await LocalTVHTTP.data(for: descriptionRequest, maximumBytes: 262_144)
+        guard http.statusCode == 200 else {
             throw DriverError.connectionFailed("Не удалось прочитать описание UPnP")
         }
         let parser = UPnPDescriptionParser()
-        parser.parse(Data(data))
+        guard parser.parse(data) else { throw DriverError.badResponse("Некорректное описание UPnP") }
         let base = parser.urlBase
-            .flatMap { URL(string: $0, relativeTo: url)?.absoluteURL.absoluteString }
+            .flatMap { LocalTVHTTP.url($0, relativeTo: url, host: device.host)?.absoluteString }
             ?? Self.baseURL(from: url)
         avTransportURL = Self.resolve(parser.avTransportControlURL, base: base)
         renderingControlURL = Self.resolve(parser.renderingControlControlURL, base: base)
@@ -68,12 +68,9 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
     }
 
     static func resolve(_ path: String?, base: String) -> URL? {
-        guard let path, !path.isEmpty else { return nil }
-        if path.hasPrefix("http") {
-            return URL(string: path)
-        }
-        guard let baseURL = URL(string: base) else { return nil }
-        return URL(string: path, relativeTo: baseURL)?.absoluteURL
+        guard let path, !path.isEmpty, let baseURL = LocalTVHTTP.url(base),
+              let host = baseURL.host else { return nil }
+        return LocalTVHTTP.url(path, relativeTo: baseURL, host: host)
     }
 
     func disconnect() async {
@@ -169,10 +166,7 @@ final class DLNADriver: TVDeviceDriver, @unchecked Sendable {
         request.setValue("urn:schemas-upnp-org:service:\(service):1#\(action)",
                          forHTTPHeaderField: "SOAPACTION")
         request.httpBody = Data(envelope.utf8)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw DriverError.connectionFailed("Нет ответа")
-        }
+        let (data, http) = try await LocalTVHTTP.data(for: request, maximumBytes: 262_144)
         guard (200..<300).contains(http.statusCode) else {
             throw DriverError.badResponse("SOAP \(action): HTTP \(http.statusCode)")
         }
@@ -214,10 +208,11 @@ final class UPnPDescriptionParser: NSObject, XMLParserDelegate {
     private var currentServiceType = ""
     private var currentControlURL: String?
 
-    func parse(_ data: Data) {
+    @discardableResult
+    func parse(_ data: Data) -> Bool {
         let parser = XMLParser(data: data)
         parser.delegate = self
-        parser.parse()
+        return parser.parse()
     }
 
     func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,

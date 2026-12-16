@@ -25,10 +25,18 @@ final class DiscoveryService: ObservableObject {
         let (mdnsResults, ssdpResults, probeResults) = await (mdnsHits, ssdpHits, probeHits)
         guard !Task.isCancelled else { return }
 
-        var descriptions: [String: UPnPDescriptionParser] = [:]
-        for hit in ssdpResults {
-            descriptions[hit.location] = await fetchDescription(hit.location)
+        let descriptions = await withTaskGroup(of: (String, UPnPDescriptionParser?).self) { group in
+            for hit in ssdpResults {
+                group.addTask {
+                    let description = await Self.fetchDescription(hit.location)
+                    return (hit.location, description)
+                }
+            }
+            var descriptions: [String: UPnPDescriptionParser] = [:]
+            for await (location, description) in group { descriptions[location] = description }
+            return descriptions
         }
+        guard !Task.isCancelled else { return }
 
         var devices: [TVDevice] = []
         for (location, description) in descriptions {
@@ -57,17 +65,15 @@ final class DiscoveryService: ObservableObject {
         tvLog("Discovery finished: \(unique.count) devices", subsystem: "discovery")
     }
 
-    private func fetchDescription(_ location: String) async -> UPnPDescriptionParser? {
-        guard let url = URL(string: location) else { return nil }
+    private nonisolated static func fetchDescription(_ location: String) async -> UPnPDescriptionParser? {
+        guard let url = LocalTVHTTP.url(location) else { return nil }
         var request = URLRequest(url: url)
         request.timeoutInterval = 3
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse,
-                  (200..<300).contains(http.statusCode) else { return nil }
+            let (data, http) = try await LocalTVHTTP.data(for: request, maximumBytes: 262_144)
+            guard (200..<300).contains(http.statusCode) else { return nil }
             let parser = UPnPDescriptionParser()
-            parser.parse(data)
-            return parser
+            return parser.parse(data) ? parser : nil
         } catch {
             return nil
         }

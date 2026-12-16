@@ -114,6 +114,15 @@ final class DiscoveryServiceTests: XCTestCase {
 
         XCTAssertEqual(ports, Set([6466, 6467, 3001, 8002]))
     }
+    func testDLNAEndpointsStayOnDeviceHost() {
+        let base = "http://192.168.1.40:1400/upnp/"
+        XCTAssertNil(DLNADriver.resolve("http://192.168.1.41/control", base: base))
+        XCTAssertNil(DLNADriver.resolve("//192.168.1.41/control", base: base))
+        XCTAssertNil(DLNADriver.resolve("ftp://192.168.1.40/control", base: base))
+        XCTAssertNil(LocalTVHTTP.url("http://tv.local/description.xml"))
+        XCTAssertEqual(DLNADriver.resolve("/control", base: base)?.host, "192.168.1.40")
+    }
+
     func testDLNAControlURLResolutionHandlesDescriptionDirectoryAndRootPaths() throws {
         let descriptionURL = try XCTUnwrap(
             URL(string: "http://192.168.1.40:1400/upnp/description.xml")

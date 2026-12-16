@@ -13,7 +13,7 @@ final class WebSocketChannel: NSObject, URLSessionWebSocketDelegate, @unchecked 
     private var continuation: AsyncStream<Event>.Continuation?
     private var session: URLSession?
     private var task: URLSessionWebSocketTask?
-    private let acceptSelfSigned: Bool
+    private let pinning: TLSPinning
     private let mismatchLock = NSLock()
     private var certificateMismatchDetected = false
 
@@ -29,16 +29,16 @@ final class WebSocketChannel: NSObject, URLSessionWebSocketDelegate, @unchecked 
         return certificateMismatchDetected
     }
 
-    private init(acceptSelfSigned: Bool) {
-        self.acceptSelfSigned = acceptSelfSigned
+    private init(pinning: TLSPinning) {
+        self.pinning = pinning
         var continuation: AsyncStream<Event>.Continuation?
         events = AsyncStream { continuation = $0 }
         self.continuation = continuation
         super.init()
     }
 
-    static func connect(url: URL, acceptSelfSigned: Bool) async throws -> WebSocketChannel {
-        let channel = WebSocketChannel(acceptSelfSigned: acceptSelfSigned)
+    static func connect(url: URL, pinning: TLSPinning = TLSPinning()) async throws -> WebSocketChannel {
+        let channel = WebSocketChannel(pinning: pinning)
         do {
             try await channel.open(url: url)
             return channel
@@ -51,7 +51,11 @@ final class WebSocketChannel: NSObject, URLSessionWebSocketDelegate, @unchecked 
     }
 
     private func open(url: URL) async throws {
-        let configuration = URLSessionConfiguration.default
+        guard url.scheme?.lowercased() == "wss", url.host != nil,
+              url.user == nil, url.password == nil else {
+            throw DriverError.connectionFailed("Требуется защищённый WebSocket")
+        }
+        let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 10
         configuration.waitsForConnectivity = false
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
@@ -121,14 +125,19 @@ final class WebSocketChannel: NSObject, URLSessionWebSocketDelegate, @unchecked 
         continuation?.finish()
     }
 
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        if acceptSelfSigned,
-           challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
            let trust = challenge.protectionSpace.serverTrust {
             let host = challenge.protectionSpace.host
             let port = challenge.protectionSpace.port
-            guard TLSPinning.verify(
+            guard pinning.verify(
                 serverTrust: trust,
                 host: host,
                 port: port,

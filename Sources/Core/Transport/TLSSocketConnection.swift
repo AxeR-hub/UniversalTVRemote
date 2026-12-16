@@ -16,17 +16,17 @@ final class TLSSocketConnection {
     private let host: String
     private let port: UInt16
     private let identity: SecIdentity?
-    private let acceptSelfSigned: Bool
+    private let pinning: TLSPinning
     private let certificateLock = NSLock()
     private var peerCertificateStorage: SecCertificate?
     private var certificateMismatchDetected = false
     private let queue = DispatchQueue(label: "tvremote.tls.socket")
 
-    init(host: String, port: Int, identity: SecIdentity? = nil, acceptSelfSigned: Bool = true) {
+    init(host: String, port: Int, identity: SecIdentity? = nil, pinning: TLSPinning = TLSPinning()) {
         self.host = host
         self.port = UInt16(clamping: port)
         self.identity = identity
-        self.acceptSelfSigned = acceptSelfSigned
+        self.pinning = pinning
         var continuation: AsyncStream<Event>.Continuation?
         events = AsyncStream { continuation = $0 }
         self.continuation = continuation
@@ -62,27 +62,25 @@ final class TLSSocketConnection {
             if let identity, let secIdentity = sec_identity_create(identity) {
                 sec_protocol_options_set_local_identity(tlsOptions.securityProtocolOptions, secIdentity)
             }
-            if acceptSelfSigned {
-                sec_protocol_options_set_verify_block(
-                    tlsOptions.securityProtocolOptions,
-                    { [weak self] _, trust, complete in
-                        guard let self else {
-                            complete(false)
-                            return
-                        }
-                        let serverTrust = sec_trust_copy_ref(trust).takeRetainedValue()
-                        if let leaf = (SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate])?.first {
-                            self.storePeerCertificate(leaf)
-                        }
-                        complete(TLSPinning.verify(
-                            serverTrust: serverTrust,
-                            host: self.host,
-                            port: Int(self.port),
-                            onCertificateMismatch: { [weak self] in self?.markCertificateMismatch() }
-                        ))
-                    },
-                    queue)
-            }
+            sec_protocol_options_set_verify_block(
+                tlsOptions.securityProtocolOptions,
+                { [weak self] _, trust, complete in
+                    guard let self else {
+                        complete(false)
+                        return
+                    }
+                    let serverTrust = sec_trust_copy_ref(trust).takeRetainedValue()
+                    if let leaf = (SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate])?.first {
+                        self.storePeerCertificate(leaf)
+                    }
+                    complete(self.pinning.verify(
+                        serverTrust: serverTrust,
+                        host: self.host,
+                        port: Int(self.port),
+                        onCertificateMismatch: { [weak self] in self?.markCertificateMismatch() }
+                    ))
+                },
+                queue)
         }
         let endpoint = NWEndpoint.Host(host)
         guard let port = NWEndpoint.Port(rawValue: port) else {

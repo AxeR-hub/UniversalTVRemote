@@ -83,7 +83,8 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             sink?(credentials)
         }
         emit(.connecting)
-        let socket = TLSSocketConnection(host: device.host, port: 6467, identity: identity)
+        let pinning = TLSPinning(allowsPairing: true)
+        let socket = TLSSocketConnection(host: device.host, port: 6467, identity: identity, pinning: pinning)
         let frames = ProtobufMessageStream()
         socket.start()
         startReader(socket: socket, frames: frames)
@@ -126,6 +127,7 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
             guard secretAck.status == AndroidTVPairingStatus.ok else {
                 throw DriverError.pairingFailed("Телевизор отклонил код (статус \(secretAck.status))")
             }
+            try pinning.confirmPairing()
             tvLog("Pairing finished with \(serverName)", subsystem: device.kind.rawValue)
         } catch {
             socket.close()
@@ -142,6 +144,11 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
     func connect() async throws {
         // Tear down any stale TLS session before negotiating a fresh Remote v2 session.
         await disconnect()
+        guard TLSPinning.hasRecord(host: device.host, port: 6467) ||
+              TLSPinning.hasRecord(host: device.host, port: 6466) else {
+            emit(.pairingRequired)
+            throw DriverError.pairingFailed("Выполните сопряжение, чтобы подтвердить сертификат ТВ")
+        }
         guard let certID = storedCredentials.certificateID,
               KeychainStore.loadPrivateKey(tag: "key.\(certID)") != nil,
               let certData = KeychainStore.getData(account: "cert.\(certID)"),
@@ -161,7 +168,8 @@ final class AndroidTVRemote2Driver: TVDeviceDriver, PairingDriver, @unchecked Se
 
         emit(.connecting)
         tvLog("Remote v2 connect: host=\(device.host), port=6466", subsystem: "androidtv2")
-        let socket = TLSSocketConnection(host: device.host, port: 6466, identity: identity)
+        let socket = TLSSocketConnection(host: device.host, port: 6466, identity: identity,
+                                         pinning: TLSPinning(previouslyPairedPort: 6467))
         self.socket = socket
         let frames = ProtobufMessageStream()
         // Keep a permanent observer before the handshake waiters are installed.

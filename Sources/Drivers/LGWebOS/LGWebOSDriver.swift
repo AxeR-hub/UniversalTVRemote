@@ -20,7 +20,11 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     let stateStream: AsyncStream<ConnectionState>
 
     var capabilities: Set<DriverCapability> {
-        [.dpad, .pointer, .textInput, .volume, .absoluteVolume, .power, .channels, .playback, .apps, .search]
+        var capabilities: Set<DriverCapability> = [
+            .dpad, .textInput, .volume, .absoluteVolume, .power, .channels, .playback, .apps, .search
+        ]
+        if pointerChannel != nil { capabilities.insert(.pointer) }
+        return capabilities
     }
 
     init(device: TVDevice, credentials: DriverCredentials) {
@@ -75,7 +79,8 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
         for (url, secure) in candidates {
             var candidate: WebSocketChannel?
             do {
-                let opened = try await WebSocketChannel.connect(url: url, acceptSelfSigned: secure)
+                let pinning = TLSPinning(allowsPairing: storedCredentials.clientKey == nil)
+                let opened = try await WebSocketChannel.connect(url: url, pinning: pinning)
                 candidate = opened
                 if let clientKey = storedCredentials.clientKey {
                     try await opened.send(text: Self.json([
@@ -105,6 +110,7 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
 
                 controlChannel = opened
                 let clientKey = try await registerLoop(opened)
+                try pinning.confirmPairing()
                 if clientKey != storedCredentials.clientKey {
                     storedCredentials.clientKey = clientKey
                     await MainActor.run { [sink = credentialsSink, credentials = storedCredentials] in
@@ -238,7 +244,7 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
     }
 
     func connect() async throws {
-        guard storedCredentials.clientKey != nil else {
+        guard storedCredentials.clientKey != nil, TLSPinning.hasRecord(host: device.host, port: 3001) else {
             emit(.pairingRequired)
             throw DriverError.pairingFailed("Требуется подтверждение подключения на экране webOS")
         }
@@ -247,7 +253,6 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
             _ = try await openRegistered()
             connected = true
         }
-        emit(.connected)
         if pointerChannel == nil {
             do {
                 try await openPointerSocket()
@@ -255,6 +260,7 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
                 tvLog("Pointer socket setup failed: \(error.localizedDescription)", subsystem: "webos")
             }
         }
+        emit(.connected)
     }
 
     private func openPointerSocket() async throws {
@@ -265,13 +271,13 @@ final class LGWebOSDriver: TVDeviceDriver, PairingDriver, @unchecked Sendable {
         let socketPath = response["socketPath"] as? String
         guard let path = socketPath,
               let url = URL(string: path),
-              ["ws", "wss"].contains(url.scheme?.lowercased() ?? ""),
+              url.scheme?.lowercased() == "wss",
               url.host?.lowercased() == device.host.lowercased(),
               url.user == nil, url.password == nil else {
             tvLog("Pointer socket unavailable", subsystem: "webos")
             return
         }
-        let pointer = try await WebSocketChannel.connect(url: url, acceptSelfSigned: true)
+        let pointer = try await WebSocketChannel.connect(url: url, pinning: TLSPinning(previouslyPairedPort: 3001))
         pointerChannel = pointer
         tvLog("Pointer socket ready", subsystem: "webos")
     }
