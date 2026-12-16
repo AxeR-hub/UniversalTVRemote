@@ -304,7 +304,7 @@ enum DER {
             }
             length = decoded
         }
-        guard length >= 0, offset + length <= bytes.count else { return nil }
+        guard length >= 0, length <= bytes.count - offset else { return nil }
         let value = Array(bytes[offset..<(offset + length)])
         offset += length
         return (tag, value)
