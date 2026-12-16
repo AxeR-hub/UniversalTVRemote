@@ -47,6 +47,42 @@ enum KeychainStore {
         return result as? Data
     }
 
+    /// Reads a trust record without treating Keychain failures as missing records.
+    static func trustRecord(account: String) throws -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data,
+              let value = String(data: data, encoding: .utf8) else {
+            throw DriverError.connectionFailed("Keychain trust read error \(status)")
+        }
+        return value
+    }
+
+    /// Inserts a first-use trust record without replacing an existing pin.
+    static func insertTrustRecord(_ value: String, account: String) throws -> Bool {
+        let attributes: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: Data(value.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+        ]
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        if status == errSecDuplicateItem { return false }
+        guard status == errSecSuccess else {
+            throw DriverError.connectionFailed("Keychain trust add error \(status)")
+        }
+        return true
+    }
+
     static func setString(_ value: String, account: String) throws {
         try setData(Data(value.utf8), account: account)
     }
