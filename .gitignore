@@ -1,4 +1,9 @@
 build/
+.gradle/
+.kotlin/
+.android-sdk/
+.tools/
+local.properties
 DerivedData/
 *.xcodeproj
 xcuserdata/

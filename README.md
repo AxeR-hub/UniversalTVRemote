@@ -2,7 +2,11 @@
 
 [Русский](#русский) · [English](#english)
 
+> **Android beta 0.1.0:** a native Android client is available in [`android/`](android/). It includes discovery and driver implementations for Android TV Remote v1/v2, Samsung Tizen, LG webOS, and UPnP/DLNA, plus remote controls, supported text/voice input, pointer controls, app shortcuts, saved devices, favorites, and diagnostics. Compatibility has not yet been confirmed on real TVs across vendors. Download the APK from [GitHub Releases](https://github.com/AxeR-hub/UniversalTVRemote/releases) and see [`android/README.md`](android/README.md) for build instructions and limits.
+
 ## Русский
+
+> **Android beta 0.1.0:** нативный клиент находится в [`android/`](android/). В коде есть поиск и драйверы Android TV Remote v1/v2, Samsung Tizen, LG webOS и UPnP/DLNA, команды пульта, поддерживаемый ввод текста и голоса, pointer, ярлыки приложений, сохранённые устройства, избранное и диагностика. Совместимость с телевизорами разных марок ещё не подтверждена. APK доступен в [GitHub Releases](https://github.com/AxeR-hub/UniversalTVRemote/releases); инструкции по сборке и ограничения описаны в [`android/README.md`](android/README.md).
 
 Приложение-пульт для управления Smart TV с iPhone через локальную Wi-Fi сеть. Проект находится в стадии **публичного бета-тестирования**: сборка, автоматические тесты и основной сценарий проверены, но совместимость с разными моделями телевизоров ещё предстоит подтвердить.
 
