@@ -20,19 +20,25 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - run: gradle :android:assembleDebug :android:lintDebug :android:testDebugUnitTest
       - run: cp android/build/outputs/apk/debug/android-debug.apk android/build/outputs/apk/debug/UniversalTVRemote-Android-v0.1.0-beta.apk
-      - name: Create GitHub prerelease and upload APK
+      - name: Create or update GitHub prerelease and upload APK
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release create "${GITHUB_REF_NAME}"
-          "android/build/outputs/apk/debug/UniversalTVRemote-Android-v0.1.0-beta.apk"
-          --title "Universal TV Remote Android beta 0.1.0"
-          --notes-file "android/RELEASE_NOTES_0.1.0-beta.md"
-          --prerelease
-          --verify-tag
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          apk="android/build/outputs/apk/debug/UniversalTVRemote-Android-v0.1.0-beta.apk"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$apk" --clobber
+            gh release edit "$tag" --title "Universal TV Remote Android beta 0.1.0" \
+              --notes-file "android/RELEASE_NOTES_0.1.0-beta.md" --prerelease --draft=false --verify-tag
+          else
+            gh release create "$tag" "$apk" --title "Universal TV Remote Android beta 0.1.0" \
+              --notes-file "android/RELEASE_NOTES_0.1.0-beta.md" --prerelease --verify-tag
+          fi
